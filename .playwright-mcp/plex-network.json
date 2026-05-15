@@ -1,0 +1,55 @@
+[GET] https://www.googletagmanager.com/gtm.js?id=GTM-KX9D26&l=GOOGLE_TAG_MANAGER_DATA_LAYER => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://www.googletagmanager.com/gtm.js?id=GTM-KX9D26&l=GOOGLE_TAG_MANAGER_DATA_LAYER => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://plex.tv/api/v2/geoip => [200] OK
+[GET] https://plex.tv/api/v2/user/privacy => [200] OK
+[GET] https://plex.tv/api/v2/user/privacy => [200] OK
+[GET] https://www.googletagmanager.com/gtm.js?id=GTM-WCLGG3Q => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://www.googletagmanager.com/gtm.js?id=GTM-WCLGG3Q => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://securepubads.g.doubleclick.net/tag/js/gpt.js => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://securepubads.g.doubleclick.net/tag/js/gpt.js => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://securepubads.g.doubleclick.net/tag/js/gpt.js => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://btloader.com/tag?o=5150306120761344&upapi=true => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://c.amazon-adsystem.com/aax2/apstag.js => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://tags.crwdcntrl.net/lt/c/17138/sync.min.js => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://cdn.intergient.com/cdn-cgi/challenge-platform/h/g/scripts/jsd/ea2d291c0fdc/main.js?
+[GET] https://config.playwire.com/audience_segments/config.json => [200] 
+[POST] https://id5-sync.com/api/config/prebid => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://fid.agkn.com/f?apiKey=2104320612&r=https%3A%2F%2Fwatch.plex.tv%2F => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://idx.liadm.com/idex/did-0046/any?duid=c1291e971069--01kk5f4mfq1pxs5hfve9hbhy0q&did=did-0046&cd=.plex.tv&pu=https%3A%2F%2Fwatch.plex.tv&resolve=nonId&resolve=uid2&resolve=index&resolve=bidswitch&resolve=pubmatic&resolve=magnite&resolve=openx&resolve=sorvrn&resolve=thetradedesk&resolve=medianet&resolve=vidazoo&resolve=sonobi&resolve=sharethrough&resolve=triplelift => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://gum.criteo.com/sid/json?origin=prebid&topUrl=https%3A%2F%2Fwatch.plex.tv%2F&domain=watch.plex.tv&cw=1&lsw=1 => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[POST] https://cdn.intergient.com/cdn-cgi/challenge-platform/h/g/jsd/oneshot/ea2d291c0fdc/0.942651284304079:1772929305:NWUYACiaApKLsiQCcm9BsDPXB0wmjAH44gF3JdnEGKM/9d8de1c30820a20c => [200] 
+[GET] https://privacy-location-edge.ccgateway.net/privacy/location => [200] 
+[GET] https://pogo.ccgateway.net/v1/p/5bb3e20859/classification?url=https%3A%2F%2Fwatch.plex.tv%2F => [200] 
+[GET] https://idsync.rlcdn.com/712453.gif?partner_uid=user_b57c0f5d-7e8b-452e-a95c-8a1c749aa90d_1772931404260 => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://ps.eyeota.net/pixel?pid=m51mh00&t=ajs&uid=user_b57c0f5d-7e8b-452e-a95c-8a1c749aa90d_1772931404260 => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[POST] https://cd836371f1d.cdn.intergient.com/fb87a4ea41 => [200] 
+[POST] https://pb-ing-02.ccgateway.net/v1.0/parent/5bb3e20859/engagement/trigger/page_visit => [200] 
+[GET] https://sync.crwdcntrl.net/qmap?c=18513&tp=MGNI&tpid=27b9faca-d3b8-4d2d-bf1a-94f2221e0ec3&d=https%3A%2F%2Fpb-ing-02.ccgateway.net%2Fv1.0%2Fparent%2F5bb3e20859%2Fengagement%2Ftrigger%2Fuser_sync%3Fsrc%3Dlotame%26puid%3D$%7Bprofile_id%7D%26id%3Dwatch.plex.tv%26parentId%3D5bb3e20859%26ccsid%3D15d09bfb-55e9-4ba4-9340-6d001a9c709b%26ccuid%3D27b9faca-d3b8-4d2d-bf1a-94f2221e0ec3%26ccpt%3D0%26pvid%3Dfadcdca8-6f06-4110-95bf-8487bcac3c98%26engid%3D84153432-a90c-445e-b9a5-5742dbb94a66%26engcount%3D0%26engttl%3D60 => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://rp.liadm.com/j?dtstmp=1772931838326&did=did-0046&se=e30&duid=c1291e971069--01kk5f4mfq1pxs5hfve9hbhy0q&tv=9.53.3&pu=https%3A%2F%2Fwatch.plex.tv%2F&wpn=prebid&refr=https%3A%2F%2Fapp.plex.tv%2F&cd=.plex.tv => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://securepubads.g.doubleclick.net/tag/js/gpt.js => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://btloader.com/tag?o=5150306120761344&upapi=true => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://c.amazon-adsystem.com/aax2/apstag.js => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://tags.crwdcntrl.net/lt/c/17138/sync.min.js => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[POST] https://id5-sync.com/api/config/prebid => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://fid.agkn.com/f?apiKey=2104320612&r=https%3A%2F%2Fwatch.plex.tv%2F => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://gum.criteo.com/sid/json?origin=prebid&topUrl=https%3A%2F%2Fwatch.plex.tv%2F&domain=watch.plex.tv&cw=1&lsw=1 => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://idx.liadm.com/idex/did-0046/any?duid=c1291e971069--01kk5f4mfq1pxs5hfve9hbhy0q&did=did-0046&cd=.plex.tv&pu=https%3A%2F%2Fwatch.plex.tv&resolve=nonId&resolve=uid2&resolve=index&resolve=bidswitch&resolve=pubmatic&resolve=magnite&resolve=openx&resolve=sorvrn&resolve=thetradedesk&resolve=medianet&resolve=vidazoo&resolve=sonobi&resolve=sharethrough&resolve=triplelift => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://idsync.rlcdn.com/712453.gif?partner_uid=user_b57c0f5d-7e8b-452e-a95c-8a1c749aa90d_1772931404260 => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://ps.eyeota.net/pixel?pid=m51mh00&t=ajs&uid=user_b57c0f5d-7e8b-452e-a95c-8a1c749aa90d_1772931404260 => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://sync.crwdcntrl.net/qmap?c=18513&tp=MGNI&tpid=27b9faca-d3b8-4d2d-bf1a-94f2221e0ec3&d=https%3A%2F%2Fpb-ing-02.ccgateway.net%2Fv1.0%2Fparent%2F5bb3e20859%2Fengagement%2Ftrigger%2Fuser_sync%3Fsrc%3Dlotame%26puid%3D$%7Bprofile_id%7D%26id%3Dwatch.plex.tv%26parentId%3D5bb3e20859%26ccsid%3D15d09bfb-55e9-4ba4-9340-6d001a9c709b%26ccuid%3D27b9faca-d3b8-4d2d-bf1a-94f2221e0ec3%26ccpt%3D0%26pvid%3Dfadcdca8-6f06-4110-95bf-8487bcac3c98%26engid%3D84153432-a90c-445e-b9a5-5742dbb94a66%26engcount%3D0%26engttl%3D60 => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://rp.liadm.com/j?dtstmp=1772931838326&did=did-0046&se=e30&duid=c1291e971069--01kk5f4mfq1pxs5hfve9hbhy0q&tv=9.53.3&pu=https%3A%2F%2Fwatch.plex.tv%2F&wpn=prebid&refr=https%3A%2F%2Fapp.plex.tv%2F&cd=.plex.tv => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://rp.liadm.com/j?dtstmp=1772931838326&did=did-0046&se=e30&duid=c1291e971069--01kk5f4mfq1pxs5hfve9hbhy0q&tv=9.53.3&pu=https%3A%2F%2Fwatch.plex.tv%2F&wpn=prebid&refr=https%3A%2F%2Fapp.plex.tv%2F&cd=.plex.tv => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://rp.liadm.com/j?dtstmp=1772931838326&did=did-0046&se=e30&duid=c1291e971069--01kk5f4mfq1pxs5hfve9hbhy0q&tv=9.53.3&pu=https%3A%2F%2Fwatch.plex.tv%2F&wpn=prebid&refr=https%3A%2F%2Fapp.plex.tv%2F&cd=.plex.tv => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://rp.liadm.com/j?dtstmp=1772931838326&did=did-0046&se=e30&duid=c1291e971069--01kk5f4mfq1pxs5hfve9hbhy0q&tv=9.53.3&pu=https%3A%2F%2Fwatch.plex.tv%2F&wpn=prebid&refr=https%3A%2F%2Fapp.plex.tv%2F&cd=.plex.tv => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://rp.liadm.com/j?dtstmp=1772931838326&did=did-0046&se=e30&duid=c1291e971069--01kk5f4mfq1pxs5hfve9hbhy0q&tv=9.53.3&pu=https%3A%2F%2Fwatch.plex.tv%2F&wpn=prebid&refr=https%3A%2F%2Fapp.plex.tv%2F&cd=.plex.tv => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://rp.liadm.com/j?dtstmp=1772931838326&did=did-0046&se=e30&duid=c1291e971069--01kk5f4mfq1pxs5hfve9hbhy0q&tv=9.53.3&pu=https%3A%2F%2Fwatch.plex.tv%2F&wpn=prebid&refr=https%3A%2F%2Fapp.plex.tv%2F&cd=.plex.tv => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://rp.liadm.com/j?dtstmp=1772931838326&did=did-0046&se=e30&duid=c1291e971069--01kk5f4mfq1pxs5hfve9hbhy0q&tv=9.53.3&pu=https%3A%2F%2Fwatch.plex.tv%2F&wpn=prebid&refr=https%3A%2F%2Fapp.plex.tv%2F&cd=.plex.tv => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://rp.liadm.com/p?dtstmp=1772931839435&did=did-0046&se=e30&duid=c1291e971069--01kk5f4mfq1pxs5hfve9hbhy0q&tv=9.53.3&pu=https%3A%2F%2Fwatch.plex.tv%2F&wpn=prebid&refr=https%3A%2F%2Fapp.plex.tv%2F&cd=.plex.tv => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://rp.liadm.com/p?dtstmp=1772931839436&did=did-0046&se=e30&duid=c1291e971069--01kk5f4mfq1pxs5hfve9hbhy0q&tv=9.53.3&pu=https%3A%2F%2Fwatch.plex.tv%2F&ae=eyJtZXNzYWdlIjoiIiwibmFtZSI6IkFqYXhGYWlsZWQiLCJzdGFja1RyYWNlIjoiQWpheEZhaWxlZFxuICAgIGF0IEkgKGh0dHBzOi8vY2RuLmludGVyZ2llbnQuY29tL3ByZWJpZC9wcmViaWQuNTIyYzc0Mjk3NzVlMzI3OTVlYzQuanM6MjoyOTI2OClcbiAgICBhdCB4LmVtaXRFcnJvciAoaHR0cHMuLi4iLCJmaWxlTmFtZSI6InVuZGVmaW5lZCJ9&wpn=prebid&refr=https%3A%2F%2Fapp.plex.tv%2F&cd=.plex.tv => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://rp.liadm.com/p?dtstmp=1772931839436&did=did-0046&se=e30&duid=c1291e971069--01kk5f4mfq1pxs5hfve9hbhy0q&tv=9.53.3&pu=https%3A%2F%2Fwatch.plex.tv%2F&ae=eyJtZXNzYWdlIjoiIiwibmFtZSI6IkFqYXhGYWlsZWQiLCJzdGFja1RyYWNlIjoiQWpheEZhaWxlZFxuICAgIGF0IEkgKGh0dHBzOi8vY2RuLmludGVyZ2llbnQuY29tL3ByZWJpZC9wcmViaWQuNTIyYzc0Mjk3NzVlMzI3OTVlYzQuanM6MjoyOTI2OClcbiAgICBhdCB4LmVtaXRFcnJvciAoaHR0cHMuLi4iLCJmaWxlTmFtZSI6InVuZGVmaW5lZCJ9&wpn=prebid&refr=https%3A%2F%2Fapp.plex.tv%2F&cd=.plex.tv => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[GET] https://rp.liadm.com/p?dtstmp=1772931839435&did=did-0046&se=e30&duid=c1291e971069--01kk5f4mfq1pxs5hfve9hbhy0q&tv=9.53.3&pu=https%3A%2F%2Fwatch.plex.tv%2F&wpn=prebid&refr=https%3A%2F%2Fapp.plex.tv%2F&cd=.plex.tv => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[POST] https://cd836371f1d.cdn.intergient.com/fb87a4ea41 => [200] 
+[POST] https://analytics.plex.tv/collect/generic/impressions => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[POST] https://analytics.plex.tv/collect/event => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[POST] https://analytics.plex.tv/collect/event => [FAILED] net::ERR_NAME_NOT_RESOLVED
+[POST] https://analytics.plex.tv/collect/generic/impressions => [FAILED] net::ERR_NAME_NOT_RESOLVED
