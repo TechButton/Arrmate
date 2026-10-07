@@ -20,6 +20,7 @@ Security notes:
 """
 
 import hashlib
+import secrets
 from typing import Optional, Tuple
 
 import httpx
@@ -56,6 +57,28 @@ def plex_client_id(secret_key: str) -> str:
     return hashlib.sha256(
         f"arrmate-plex-client-{secret_key}".encode()
     ).hexdigest()[:32]
+
+
+def get_plex_client_id() -> str:
+    """Return this instance's persistent Plex Client Identifier.
+
+    Stored in ``<data dir>/plex_client_id`` so it stays stable across restarts
+    even when SECRET_KEY is not set. Installs that already had SECRET_KEY keep
+    the identifier they had before (it is derived from that key on first use).
+    """
+    from ..config.settings import settings
+    from .persistent_secrets import PLEX_CLIENT_ID_FILE, load_or_create
+
+    def _generate() -> str:
+        if settings.secret_key:
+            return plex_client_id(settings.secret_key)
+        return secrets.token_hex(16)
+
+    try:
+        return load_or_create(PLEX_CLIENT_ID_FILE, _generate)
+    except OSError:
+        from . import auth_manager
+        return plex_client_id(auth_manager.get_secret_key())
 
 
 # ── Plex API calls ───────────────────────────────────────────────────────────

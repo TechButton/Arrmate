@@ -26,10 +26,10 @@ from ...auth.notifications import notify_request_resolved, notify_request_submit
 from ...auth.plex_sso import (
     build_plex_auth_url,
     clear_plex_state_cookie,
+    get_plex_client_id,
     get_plex_friend_uuids,
     get_plex_state,
     get_plex_user,
-    plex_client_id,
     request_pin,
     set_plex_state_cookie,
     validate_pin,
@@ -293,7 +293,7 @@ async def plex_sso_start(
 
     next_url = safe_next_url(next)
     secret_key = auth_manager.get_secret_key()
-    client_id = plex_client_id(secret_key)
+    client_id = get_plex_client_id()
 
     try:
         pin_id, pin_code = await request_pin(client_id)
@@ -343,7 +343,7 @@ async def plex_sso_callback(request: Request):
         )
 
     secret_key = auth_manager.get_secret_key()
-    client_id = plex_client_id(secret_key)
+    client_id = get_plex_client_id()
 
     # Read + validate the state cookie (signed, max 5 min old — CSRF protection)
     state = get_plex_state(request, secret_key)

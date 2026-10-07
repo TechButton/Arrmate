@@ -112,10 +112,23 @@ class AuthManager:
         return data.get("enabled", False)
 
     def get_secret_key(self) -> str:
-        """Get secret key for session signing. Auto-generates if not configured."""
+        """Get the secret key for session signing.
+
+        Uses SECRET_KEY when set. Otherwise a random key is generated once and
+        persisted to ``<data dir>/secret_key`` (0600) so sessions survive
+        restarts and multiple workers agree on it. Only if the data dir is not
+        writable does it fall back to a per-process key (with a warning).
+        """
         if settings.secret_key:
             return settings.secret_key
-        if self._generated_secret is None:
-            self._generated_secret = secrets.token_hex(32)
-            logger.info("Auto-generated session secret key")
-        return self._generated_secret
+        from .persistent_secrets import SECRET_KEY_FILE, load_or_create
+        try:
+            return load_or_create(SECRET_KEY_FILE, lambda: secrets.token_hex(32))
+        except OSError as e:
+            if self._generated_secret is None:
+                self._generated_secret = secrets.token_hex(32)
+                logger.warning(
+                    "Could not persist the session secret (%s); sessions will not "
+                    "survive a restart. Set SECRET_KEY or make the data dir writable.", e,
+                )
+            return self._generated_secret

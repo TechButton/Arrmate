@@ -87,3 +87,10 @@ async def test_successful_login_resets_username_counter():
     await login_user_limiter.hit(key)
     await login_user_limiter.reset(key)
     assert await login_user_limiter.is_blocked(key) == (False, 0)
+
+
+@pytest.mark.parametrize("var", ["TRUSTED_PROXIES", "TRUSTED_PROXY"])
+def test_trusted_proxies_env_names(monkeypatch, var):
+    from arrmate.config.settings import Settings
+    monkeypatch.setenv(var, "10.0.0.0/8, 192.168.1.1")
+    assert Settings(_env_file=None).trusted_proxies == ["10.0.0.0/8", "192.168.1.1"]

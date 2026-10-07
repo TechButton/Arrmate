@@ -3,7 +3,7 @@
 import json
 from typing import Annotated, Any, Literal, Optional
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # A list setting that can be given in an env var either as a comma-separated
@@ -292,6 +292,7 @@ class Settings(BaseSettings):
     # Reverse proxies whose X-Forwarded-For header is trusted (login rate limiting)
     trusted_proxies: CsvList = Field(
         default=[],
+        validation_alias=AliasChoices("trusted_proxies", "trusted_proxy"),
         description=(
             "IP addresses or CIDR ranges of reverse proxies in front of Arrmate whose "
             "X-Forwarded-For header may be trusted (e.g. TRUSTED_PROXIES=172.18.0.0/16). "
