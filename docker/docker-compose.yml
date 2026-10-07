@@ -52,8 +52,16 @@ services:
       - PLEX_URL=${PLEX_URL:-}
       - PLEX_TOKEN=${PLEX_TOKEN:-}
 
-      # ── Authentication (optional) ─────────────────────────────
+      # ── Authentication ─────────────────────────────────────────
       - SECRET_KEY=${SECRET_KEY:-}
+      - INITIAL_ADMIN_PASSWORD=${INITIAL_ADMIN_PASSWORD:-}
+      - COOKIE_SECURE=${COOKIE_SECURE:-true}
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
+      - CSRF_TRUSTED_ORIGINS=${CSRF_TRUSTED_ORIGINS:-}
+      - API_TOKEN_DEFAULT_EXPIRY_DAYS=${API_TOKEN_DEFAULT_EXPIRY_DAYS:-90}
+      - API_TOKEN_MAX_EXPIRY_DAYS=${API_TOKEN_MAX_EXPIRY_DAYS:-365}
+      - API_DOCS=${API_DOCS:-admin}
+      - TRANSCODE_ALLOWED_ROOTS=${TRANSCODE_ALLOWED_ROOTS:-}
       - AUTH_DATA_DIR=/data
 
       # Service discovery
@@ -63,8 +71,7 @@ services:
     volumes:
       - arrmate-data:/data
       - ./config:/app/config
-    depends_on:
-      - ollama
+    # No depends_on: ollama is optional (see below) and Arrmate connects lazily.
 
   # Optional: Ollama for local LLM
   ollama:

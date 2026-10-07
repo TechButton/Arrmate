@@ -1,4 +1,6 @@
-# Core dependencies
+# Runtime dependencies (installed in the Docker image).
+# Keep in sync with [project.dependencies] in pyproject.toml.
+# Development/test tools live in requirements-dev.txt.
 pydantic>=2.5.0
 pydantic-settings>=2.7.0
 httpx>=0.25.0
@@ -7,23 +9,16 @@ fastapi>=0.115.0  # pinned: <0.109.1 had path-traversal (CVE-2024-24762); <0.115
 uvicorn[standard]>=0.25.0
 rich>=13.7.0
 python-dotenv>=1.0.0
+jinja2>=3.1.0
+python-multipart>=0.0.6
+bcrypt>=4.0.0
+itsdangerous>=2.1.0
 
 # LLM providers
 ollama>=0.1.0
 openai>=1.6.0
 anthropic>=0.8.0
 
-# Development
-pytest>=7.4.0
-pytest-asyncio>=0.21.0
-pytest-cov>=4.1.0
-pytest-httpx>=0.21.0
-black>=23.12.0
-ruff>=0.1.8
-mypy>=1.7.0
-
-# Optional: Web UI
-streamlit>=1.29.0
 h11>=0.16.0 # not directly required, pinned by Snyk to avoid a vulnerability
 anyio>=4.4.0 # not directly required, pinned by Snyk to avoid a vulnerability
 zipp>=3.19.1 # not directly required, pinned by Snyk to avoid a vulnerability

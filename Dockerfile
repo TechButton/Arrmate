@@ -14,7 +14,8 @@ COPY requirements.txt ./
 COPY pyproject.toml ./
 COPY src/ ./src/
 
-# Install Python dependencies (requirements.txt first to pin security-patched versions)
+# Install runtime dependencies only (requirements.txt first to pin security-patched
+# versions). Dev/test tools are in requirements-dev.txt and are not installed here.
 RUN pip install --no-cache-dir -r requirements.txt && pip install --no-cache-dir -e .
 
 # Create data directory and non-root user

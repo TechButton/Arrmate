@@ -1,0 +1,11 @@
+# Development and test tools — NOT installed in the Docker image.
+#   pip install -r requirements-dev.txt   (or: pip install -e ".[dev]")
+-r requirements.txt
+
+pytest>=7.4.0
+pytest-asyncio>=0.21.0
+pytest-cov>=4.1.0
+pytest-httpx>=0.21.0
+black>=23.12.0
+ruff>=0.1.8
+mypy>=1.7.0
