@@ -401,10 +401,11 @@ async def plex_sso_callback(request: Request):
 
         # Determine whether the new account should start enabled.
         # A user is auto-approved if:
-        #   • require_approval is off, OR
+        #   • approval is not required (explicitly off, or an email allowlist
+        #     is configured and require_approval was left unset), OR
         #   • verify_plex_friends is on AND they appear in the server's friends list.
         new_enabled = True
-        if _settings.plex_sso_require_approval:
+        if _settings.plex_sso_approval_required():
             new_enabled = False
             if _settings.plex_sso_verify_plex_friends and _settings.plex_token:
                 try:

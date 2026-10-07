@@ -12,10 +12,22 @@ When the UI saves a value it is applied to the running settings object immediate
 
 import json
 import logging
+import os
 from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger(__name__)
+
+# Bumped when the meaning of saved values changes.
+#   2 (v2.3.0): plex_sso_require_approval defaults to on; older files saved the
+#      unchecked box as False simply because that was the old default.
+CONFIG_VERSION = 2
+
+# Checkbox fields — checked sends "on", unchecked is absent from the form.
+_BOOL_FIELDS = {"plex_sso_enabled", "plex_sso_require_approval", "plex_sso_verify_plex_friends"}
+# A form that renders the boolean checkboxes always includes this field too, so
+# its presence tells us that absent checkboxes really mean "unchecked".
+_BOOL_FORM_MARKER = "plex_sso_default_role"
 
 # Every field that can be edited through the Settings UI
 CONFIGURABLE_FIELDS: set[str] = {
@@ -80,8 +92,17 @@ def apply_saved_config() -> None:
     from .settings import settings
 
     saved = _load_json()
+    version = saved.get("_config_version", 1)
     for key, value in saved.items():
         if key not in CONFIGURABLE_FIELDS or not hasattr(settings, key):
+            continue
+        if key in _BOOL_FIELDS:
+            if key.upper() in os.environ:
+                continue  # an explicit env var always wins
+            if key == "plex_sso_require_approval" and version < 2 and not value:
+                # Pre-2.3 files stored the old insecure default; don't carry it forward.
+                continue
+            setattr(settings, key, bool(value))
             continue
         # Only fill in if env var left the field empty / None
         if not getattr(settings, key, None) and value:
@@ -101,11 +122,8 @@ def save_service_config(updates: dict[str, Any]) -> None:
     path = _config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    # Bool fields in the set — checkboxes send "on" when checked, absent when unchecked.
-    # We handle them separately so unchecked boxes (missing from form) can be cleared.
-    _BOOL_FIELDS = {"plex_sso_enabled", "plex_sso_require_approval", "plex_sso_verify_plex_friends"}
-
     existing = _load_json()
+    existing["_config_version"] = CONFIG_VERSION
 
     # First pass: explicit values from form
     for key, value in updates.items():
@@ -124,8 +142,10 @@ def save_service_config(updates: dict[str, Any]) -> None:
             except Exception:
                 pass
 
-    # Second pass: bool fields absent from form → False (unchecked checkbox)
-    for key in _BOOL_FIELDS:
+    # Second pass: bool fields absent from the form → False (unchecked checkbox).
+    # Only for forms that actually render those checkboxes; otherwise saving an
+    # unrelated settings form would silently turn Plex SSO options off.
+    for key in _BOOL_FIELDS if _BOOL_FORM_MARKER in updates else ():
         if key in CONFIGURABLE_FIELDS and key not in updates:
             existing[key] = False
             if hasattr(settings, key):
@@ -135,6 +155,10 @@ def save_service_config(updates: dict[str, Any]) -> None:
                     pass
 
     path.write_text(json.dumps(existing, indent=2))
+    try:
+        os.chmod(path, 0o600)  # contains API keys and passwords
+    except OSError:
+        pass
 
 
 def get_service_config() -> dict[str, Any]:

@@ -227,11 +227,13 @@ class Settings(BaseSettings):
             "Set via env var as a comma-separated list: PLEX_SSO_ALLOWED_EMAILS=a@b.com,c@d.com"
         ),
     )
-    plex_sso_require_approval: bool = Field(
-        default=False,
+    plex_sso_require_approval: Optional[bool] = Field(
+        default=None,
         description=(
             "When True, new Plex SSO accounts are created disabled and require "
-            "an admin to enable them in the Admin Panel before they can sign in."
+            "an admin to enable them in the Admin Panel before they can sign in. "
+            "Unset (default) = True unless PLEX_SSO_ALLOWED_EMAILS is configured, in "
+            "which case allowlisted accounts are enabled automatically."
         ),
     )
     plex_sso_verify_plex_friends: bool = Field(
@@ -296,6 +298,16 @@ class Settings(BaseSettings):
             "Empty = always use the TCP peer address."
         ),
     )
+
+    def plex_sso_approval_required(self) -> bool:
+        """Effective approval policy for brand-new Plex SSO accounts.
+
+        Secure by default: unless an email allowlist is configured, new Plex
+        accounts start disabled until an admin approves them.
+        """
+        if self.plex_sso_require_approval is not None:
+            return bool(self.plex_sso_require_approval)
+        return not any(e.strip() for e in self.plex_sso_allowed_emails)
 
     @field_validator(
         "plex_sso_allowed_emails", "transcode_allowed_roots", "trusted_proxies",

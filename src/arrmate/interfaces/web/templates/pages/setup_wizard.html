@@ -373,7 +373,7 @@
                     </div>
                     <label class="flex items-center gap-3 cursor-pointer">
                         <input type="checkbox" name="plex_sso_require_approval"
-                               {% if cfg.get('plex_sso_require_approval') %}checked{% endif %}
+                               {% if settings.plex_sso_approval_required() %}checked{% endif %}
                                class="w-4 h-4 rounded border-gray-500 bg-gray-700 text-primary-500 focus:ring-primary-500">
                         <span class="text-sm text-gray-200">Require admin approval for new accounts
                             <span class="block text-xs text-gray-500 font-normal">New Plex users are created disabled — an admin must enable them in the Admin Panel.</span>
