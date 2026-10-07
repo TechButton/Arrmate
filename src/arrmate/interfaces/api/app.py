@@ -15,7 +15,8 @@ from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from ...auth.dependencies import AuthRedirectException, get_api_user
+from ...auth.csrf import origin_allowed
+from ...auth.dependencies import AuthRedirectException, get_api_user, require_admin
 from ...auth import user_db
 from ...auth.rate_limit import get_client_ip, login_limiter, login_user_limiter, username_key
 from ...clients.discovery import discover_services
@@ -81,6 +82,8 @@ class UserInfo(BaseModel):
 
 # ── FastAPI app ───────────────────────────────────────────────────────────────
 
+_PUBLIC_DOCS = settings.api_docs == "public"
+
 app = FastAPI(
     title="Arrmate API",
     description=(
@@ -89,7 +92,45 @@ app = FastAPI(
         "Create tokens at `/web/api-tokens` or via `POST /api/v1/auth/token`."
     ),
     version=_VERSION,
+    # Docs are admin-only by default (API_DOCS=admin|public|disabled); the
+    # admin-only variants are registered below behind require_admin.
+    docs_url="/docs" if _PUBLIC_DOCS else None,
+    redoc_url="/redoc" if _PUBLIC_DOCS else None,
+    openapi_url="/openapi.json" if _PUBLIC_DOCS else None,
 )
+
+if settings.api_docs == "admin":
+    from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
+    from fastapi.responses import JSONResponse
+
+    @app.get("/openapi.json", include_in_schema=False, dependencies=[Depends(require_admin)])
+    async def _admin_openapi() -> JSONResponse:
+        return JSONResponse(app.openapi())
+
+    @app.get("/docs", include_in_schema=False, dependencies=[Depends(require_admin)])
+    async def _admin_swagger():
+        return get_swagger_ui_html(openapi_url="/openapi.json", title="Arrmate API")
+
+    @app.get("/redoc", include_in_schema=False, dependencies=[Depends(require_admin)])
+    async def _admin_redoc():
+        return get_redoc_html(openapi_url="/openapi.json", title="Arrmate API")
+
+
+@app.middleware("http")
+async def csrf_origin_check(request: Request, call_next):
+    """Reject cross-site state-changing requests to the cookie-authenticated web UI."""
+    if (
+        settings.csrf_protection
+        and request.method not in ("GET", "HEAD", "OPTIONS")
+        and request.url.path.startswith("/web/")
+        and not origin_allowed(request)
+    ):
+        logger.warning(
+            "Blocked cross-site %s %s (Origin=%r)",
+            request.method, request.url.path, request.headers.get("origin"),
+        )
+        return Response(content="Cross-site request blocked", status_code=403)
+    return await call_next(request)
 
 # Mount static files
 static_dir = Path(__file__).parent.parent / "web" / "static"

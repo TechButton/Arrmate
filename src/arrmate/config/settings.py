@@ -310,8 +310,29 @@ class Settings(BaseSettings):
             return bool(self.plex_sso_require_approval)
         return not any(e.strip() for e in self.plex_sso_allowed_emails)
 
+    # CSRF: extra origins allowed to POST to /web/* (Host/X-Forwarded-Host and
+    # ARRMATE_BASE_URL are always allowed)
+    csrf_trusted_origins: CsvList = Field(
+        default=[],
+        description=(
+            "Additional origins allowed to submit state-changing web requests, "
+            "comma-separated (e.g. https://arrmate.example.com)."
+        ),
+    )
+    csrf_protection: bool = Field(
+        default=True,
+        description="Reject cross-site POST/PUT/PATCH/DELETE requests to /web/* (Origin check)",
+    )
+
+    # Interactive API docs (/docs, /redoc, /openapi.json)
+    api_docs: Literal["admin", "public", "disabled"] = Field(
+        default="admin",
+        description="Who may view the API docs: admin (signed-in admins), public, or disabled",
+    )
+
     @field_validator(
         "plex_sso_allowed_emails", "transcode_allowed_roots", "trusted_proxies",
+        "csrf_trusted_origins",
         mode="before",
     )
     @classmethod
