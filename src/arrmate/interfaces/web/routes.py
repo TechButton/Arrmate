@@ -14,6 +14,7 @@ from fastapi.templating import Jinja2Templates
 from ...auth import auth_manager
 from ...auth import user_db
 from ...auth.dependencies import (
+    AuthRedirectException,
     get_current_user,
     require_any_auth,
     require_auth,
@@ -144,22 +145,13 @@ def reset_parser() -> None:
 
 def _base_ctx(request: Request) -> dict:
     """Base template context: current user + unread notification count."""
-    user = get_current_user(request)
+    user = get_current_user(request)  # freshly loaded from the DB (incl. must_change_password)
     unread = 0
     if user:
-        uid = user.get("user_id") or user.get("id", "")
-        if uid and uid != "legacy":
-            try:
-                unread = user_db.get_unread_count(uid)
-            except Exception:
-                pass
-            # Merge must_change_password from DB into session dict
-            try:
-                db_user = user_db.get_user_by_id(uid)
-                if db_user:
-                    user = {**user, "must_change_password": db_user.get("must_change_password", 0)}
-            except Exception:
-                pass
+        try:
+            unread = user_db.get_unread_count(user["user_id"])
+        except Exception:
+            pass
     return {"current_user": user, "unread_count": unread}
 
 
@@ -212,29 +204,25 @@ async def login_submit(
             headers={"Retry-After": str(max(retry_after, user_retry))},
         )
 
-    # Try new multi-user DB first
+    # users.db is the only credential store. (The legacy auth.json fallback,
+    # which kept accepting an old admin password after migration, is gone.)
     user = None
     try:
         user = user_db.verify_user(username, password)
     except Exception:
-        pass
-
-    # Fall back to legacy single-user auth
-    if user is None and auth_manager.verify(username, password):
-        legacy_username = auth_manager.get_username() or username
-        user = {"user_id": "legacy", "username": legacy_username, "role": "admin"}
+        logger.exception("User DB error during login")
 
     if not user:
         await login_user_limiter.hit(username_key(username))
 
     if user:
         await login_user_limiter.reset(username_key(username))
-        uid = user.get("user_id") or user.get("id", "")
         token = create_session_token(
-            uid,
+            user["id"],
             user["username"],
             user["role"],
             auth_manager.get_secret_key(),
+            session_version=user.get("session_version", 0),
         )
         # Redirect to change-password if required (e.g. default admin account)
         if user.get("must_change_password"):
@@ -259,8 +247,18 @@ async def login_submit(
 
 
 @auth_router.get("/logout")
-async def logout():
-    """Log out and redirect to login."""
+async def logout(request: Request):
+    """Log out, invalidate the user's session cookies, and redirect to login.
+
+    Bumping the session version means a copied/stolen cookie stops working too
+    (this signs the user out on all devices).
+    """
+    user = get_current_user(request)
+    if user:
+        try:
+            user_db.bump_session_version(user["user_id"])
+        except Exception:
+            logger.exception("Failed to invalidate sessions on logout")
     response = RedirectResponse(url="/web/login", status_code=303)
     clear_session_cookie(response)
     return response
@@ -467,7 +465,8 @@ async def plex_sso_callback(request: Request):
 
     # Issue a normal arrmate session and send the user to their destination
     session_token = create_session_token(
-        db_user["id"], db_user["username"], db_user["role"], secret_key
+        db_user["id"], db_user["username"], db_user["role"], secret_key,
+        session_version=db_user.get("session_version", 0),
     )
     response = RedirectResponse(url=safe_next_url(next_url), status_code=303)
     set_session_cookie(response, session_token)
@@ -508,30 +507,37 @@ async def change_password_submit(
             status_code=422,
         )
 
-    if len(new_password) < 4:
-        return _error("New password must be at least 4 characters.")
+    if len(new_password) < 8:
+        return _error("New password must be at least 8 characters.")
     if new_password != confirm_password:
         return _error("Passwords do not match.")
+    if new_password == current_password:
+        return _error("New password must be different from the current password.")
 
-    uid = user.get("user_id") or user.get("id", "")
-    # Verify current password against DB (legacy users can skip)
-    if uid and uid != "legacy":
-        db_user = user_db.get_user_by_id(uid)
-        if db_user:
-            verified = user_db.verify_user(db_user["username"], current_password)
-            if not verified:
-                return _error("Current password is incorrect.")
-            user_db.change_password(uid, new_password)
-        else:
-            return _error("User not found.")
-    else:
-        return _error("Cannot change password for legacy accounts.")
+    uid = user["user_id"]
+    if user.get("auth_provider") == "plex":
+        return _error("Plex accounts sign in with Plex and have no local password.")
+    if not user_db.verify_user(user["username"], current_password):
+        return _error("Current password is incorrect.")
+    if not user_db.change_password(uid, new_password):
+        return _error("Could not change password. Please try again.")
 
-    # If setup wizard has never been completed, send admin there now
+    # change_password() bumped the session version, which invalidated every
+    # other session of this user. Re-issue a cookie for this browser only.
+    db_user = user_db.get_user_by_id(uid)
     if user.get("role") == "admin" and not user_db.is_setup_complete():
-        return RedirectResponse(url="/web/setup", status_code=303)
-
-    return RedirectResponse(url="/web/", status_code=303)
+        # If setup wizard has never been completed, send admin there now
+        response = RedirectResponse(url="/web/setup", status_code=303)
+    else:
+        response = RedirectResponse(url="/web/", status_code=303)
+    set_session_cookie(
+        response,
+        create_session_token(
+            uid, db_user["username"], db_user["role"], auth_manager.get_secret_key(),
+            session_version=db_user.get("session_version", 0),
+        ),
+    )
+    return response
 
 
 @auth_router.get("/register", response_class=HTMLResponse)
@@ -675,6 +681,7 @@ async def register_submit(
         new_user["username"],
         new_user["role"],
         auth_manager.get_secret_key(),
+        session_version=new_user.get("session_version", 0),
     )
     response = RedirectResponse(url="/web/", status_code=303)
     set_session_cookie(response, session_token)
@@ -1264,97 +1271,6 @@ async def mark_notifications_read(request: Request):
 
 
 # ===== Settings Auth Actions =====
-
-
-@router.post("/settings/auth/set", response_class=HTMLResponse,
-             dependencies=[Depends(require_admin)])
-async def auth_set(
-    request: Request,
-    username: str = Form(...),
-    password: str = Form(...),
-    password_confirm: str = Form(...),
-):
-    """Set or replace auth credentials."""
-    error = None
-    if len(username.strip()) < 1:
-        error = "Username is required"
-    elif len(password) < 8:
-        error = "Password must be at least 8 characters"
-    elif password != password_confirm:
-        error = "Passwords do not match"
-
-    if error:
-        return templates.TemplateResponse(
-            request,
-            "partials/auth_settings.html",
-            {"auth_error": error},
-        )
-
-    auth_manager.set_credentials(username.strip(), password)
-
-    # Set session cookie so the user stays logged in
-    token = create_session_token(
-        "legacy", username.strip(), "admin", auth_manager.get_secret_key()
-    )
-    response = templates.TemplateResponse(
-        request,
-        "partials/auth_settings.html",
-        {"auth_success": "Authentication enabled"},
-    )
-    set_session_cookie(response, token)
-    return response
-
-
-@router.post("/settings/auth/enable", response_class=HTMLResponse,
-             dependencies=[Depends(require_admin)])
-async def auth_enable(request: Request):
-    """Re-enable auth."""
-    auth_manager.enable()
-
-    username = auth_manager.get_username()
-    if username:
-        token = create_session_token(
-            "legacy", username, "admin", auth_manager.get_secret_key()
-        )
-        response = templates.TemplateResponse(
-            request,
-            "partials/auth_settings.html",
-            {"auth_success": "Authentication re-enabled"},
-        )
-        set_session_cookie(response, token)
-        return response
-
-    return templates.TemplateResponse(
-        request,
-        "partials/auth_settings.html",
-        {"auth_success": "Authentication re-enabled"},
-    )
-
-
-@router.post("/settings/auth/disable", response_class=HTMLResponse,
-             dependencies=[Depends(require_admin)])
-async def auth_disable(request: Request):
-    """Disable auth without deleting credentials."""
-    auth_manager.disable()
-    return templates.TemplateResponse(
-        request,
-        "partials/auth_settings.html",
-        {"auth_success": "Authentication disabled"},
-    )
-
-
-@router.post("/settings/auth/delete", response_class=HTMLResponse,
-             dependencies=[Depends(require_admin)])
-async def auth_delete(request: Request):
-    """Delete all credentials."""
-    auth_manager.delete()
-    response = templates.TemplateResponse(
-        request,
-        "partials/auth_settings.html",
-        {"auth_success": "Credentials deleted"},
-    )
-    clear_session_cookie(response)
-    return response
 
 
 @router.post("/settings/auth/plex-sso", response_class=HTMLResponse,

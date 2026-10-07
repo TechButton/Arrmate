@@ -20,32 +20,43 @@ def create_session_token(
     username: str,
     role: str,
     secret_key: str,
+    session_version: int = 0,
 ) -> str:
-    """Create a signed session token with full user info."""
+    """Create a signed session token.
+
+    ``username``/``role`` are informational only: every request re-loads the
+    user from the database (see ``dependencies.get_current_user``) and the
+    token is only accepted while ``session_version`` matches the user's row.
+    """
     s = URLSafeTimedSerializer(secret_key)
-    return s.dumps({"user_id": user_id, "username": username, "role": role})
+    return s.dumps({
+        "user_id": user_id,
+        "username": username,
+        "role": role,
+        "sv": int(session_version or 0),
+    })
 
 
 def validate_session_token(token: str, secret_key: str) -> dict | None:
-    """Validate session token. Returns dict with user_id/username/role or None.
+    """Check the signature and age of a session token.
 
-    Handles legacy format {"user": "username"} by treating as admin.
+    Returns the decoded payload ({user_id, username, role, sv}) or None.
+    Legacy single-user tokens ({"user": ...}) are no longer accepted.
     """
     s = URLSafeTimedSerializer(secret_key)
     try:
         data = s.loads(token, max_age=SESSION_MAX_AGE)
-        # Legacy migration: old tokens only had {"user": "username"}
-        if "user" in data and "user_id" not in data:
-            return {
-                "user_id": "legacy",
-                "username": data["user"],
-                "role": "admin",
-            }
-        if "user_id" in data and "username" in data and "role" in data:
-            return data
-        return None
     except (BadSignature, SignatureExpired):
         return None
+    if not isinstance(data, dict) or not data.get("user_id") or data["user_id"] == "legacy":
+        return None
+    if "username" not in data or "role" not in data:
+        return None
+    try:
+        data["sv"] = int(data.get("sv", 0))
+    except (TypeError, ValueError):
+        return None
+    return data
 
 
 def set_session_cookie(response: Response, token: str) -> None:

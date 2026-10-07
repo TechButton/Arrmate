@@ -43,12 +43,58 @@ def safe_next_url(url: str | None) -> str:
     return url
 
 
-def get_current_user(request: Request) -> dict | None:
-    """Get the current user from session cookie. Returns user dict or None."""
+_STATE_ATTR = "arrmate_current_user"
+
+
+def _load_session_user(request: Request) -> dict | None:
     token = request.cookies.get(SESSION_COOKIE)
     if not token:
         return None
-    return validate_session_token(token, auth_manager.get_secret_key())
+    data = validate_session_token(token, auth_manager.get_secret_key())
+    if not data:
+        return None
+    try:
+        from .user_db import get_user_by_id
+        db_user = get_user_by_id(data["user_id"])
+    except Exception:
+        return None  # fail closed if the user DB is unavailable
+    if not db_user or not db_user.get("enabled"):
+        return None
+    if int(db_user.get("session_version") or 0) != data["sv"]:
+        return None  # logged out, password changed, or reset since this cookie was issued
+    return {
+        "user_id": db_user["id"],
+        "username": db_user["username"],
+        "role": db_user["role"],
+        "must_change_password": int(db_user.get("must_change_password") or 0),
+        "auth_provider": db_user.get("auth_provider") or "local",
+        "session_version": int(db_user.get("session_version") or 0),
+    }
+
+
+def get_current_user(request: Request) -> dict | None:
+    """Return the logged-in user, freshly loaded from the database, or None.
+
+    The session cookie only identifies the user; role, enabled state and
+    session validity always come from the DB, so disabling, deleting or
+    demoting a user (or logging out / changing password) applies immediately.
+    The result is cached on ``request.state`` for the rest of the request.
+    """
+    state = getattr(request, "state", None)
+    if state is not None:
+        cached = getattr(state, _STATE_ATTR, _MISSING)
+        if cached is None or isinstance(cached, dict):
+            return cached
+    user = _load_session_user(request)
+    if state is not None:
+        try:
+            setattr(state, _STATE_ATTR, user)
+        except Exception:
+            pass
+    return user
+
+
+_MISSING = object()
 
 
 async def require_any_auth(request: Request) -> None:
@@ -56,19 +102,9 @@ async def require_any_auth(request: Request) -> None:
     user = get_current_user(request)
     if user:
         # Enforce must_change_password: block access to all protected routes until changed
-        uid = user.get("user_id") or user.get("id", "")
-        if uid and uid != "legacy":
-            try:
-                from .user_db import get_user_by_id
-                db_user = get_user_by_id(uid)
-                if db_user and db_user.get("must_change_password"):
-                    if request.url.path != "/web/change-password":
-                        is_htmx = bool(request.headers.get("HX-Request"))
-                        raise AuthRedirectException("/web/change-password", is_htmx=is_htmx)
-            except AuthRedirectException:
-                raise
-            except Exception:
-                pass
+        if user.get("must_change_password") and request.url.path != "/web/change-password":
+            is_htmx = bool(request.headers.get("HX-Request"))
+            raise AuthRedirectException("/web/change-password", is_htmx=is_htmx)
         return
 
     is_htmx = bool(request.headers.get("HX-Request"))

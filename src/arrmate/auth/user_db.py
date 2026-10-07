@@ -164,6 +164,8 @@ def init_db() -> None:
 
     if count == 0:
         _migrate_from_auth_json()
+    else:
+        _retire_auth_json()
 
     # If still no users (no auth.json either), create the initial admin account
     with _get_conn() as conn:
@@ -326,8 +328,30 @@ def _migrate_from_auth_json() -> None:
             )
             conn.commit()
         logger.info("Migrated auth.json user '%s' as admin", username)
+        _retire_auth_json()
     except Exception as e:
         logger.warning("Failed to migrate auth.json: %s", e)
+
+
+def _retire_auth_json() -> None:
+    """Rename a legacy auth.json once users.db is the source of truth.
+
+    Older versions kept accepting the auth.json password as an admin login even
+    after the migration (e.g. after the admin changed their DB password).
+    Renaming the file to auth.json.migrated disables that path for good while
+    keeping the data for reference.
+    """
+    auth_json = _auth_json_path()
+    if not auth_json.exists():
+        return
+    target = auth_json.with_name("auth.json.migrated")
+    try:
+        if target.exists():
+            target = auth_json.with_name(f"auth.json.migrated.{int(datetime.now().timestamp())}")
+        auth_json.rename(target)
+        logger.info("Legacy auth.json retired (renamed to %s)", target.name)
+    except OSError as e:
+        logger.warning("Could not rename legacy auth.json: %s", e)
 
 
 # ===== User CRUD =====
@@ -430,11 +454,29 @@ def change_password(user_id: str, new_password: str) -> bool:
     password_hash = _bcrypt.hashpw(new_password.encode(), _bcrypt.gensalt()).decode()
     with _get_conn() as conn:
         cursor = conn.execute(
-            "UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?",
+            "UPDATE users SET password_hash = ?, must_change_password = 0, "
+            "session_version = session_version + 1 WHERE id = ?",
             (password_hash, user_id),
         )
         conn.commit()
         return cursor.rowcount > 0
+
+
+def bump_session_version(user_id: str) -> int | None:
+    """Invalidate every existing session cookie of a user (logout everywhere).
+
+    Returns the new session version, or None if the user does not exist.
+    """
+    with _get_conn() as conn:
+        conn.execute(
+            "UPDATE users SET session_version = session_version + 1 WHERE id = ?",
+            (user_id,),
+        )
+        conn.commit()
+        row = conn.execute(
+            "SELECT session_version FROM users WHERE id = ?", (user_id,)
+        ).fetchone()
+        return int(row[0]) if row else None
 
 
 def delete_user(user_id: str) -> bool:
