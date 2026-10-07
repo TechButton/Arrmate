@@ -123,6 +123,22 @@ class Settings(BaseSettings):
     auth_data_dir: str = Field(
         default="/data", description="Directory for auth credential storage"
     )
+    initial_admin_password: Optional[str] = Field(
+        default=None,
+        description=(
+            "Password for the admin account created on a fresh install. When empty, a "
+            "random password is generated and printed once to the container log. "
+            "Either way it must be changed at first sign-in."
+        ),
+    )
+    api_token_default_expiry_days: int = Field(
+        default=90,
+        description="Lifetime of new API tokens when no expiry is requested (0 = no default)",
+    )
+    api_token_max_expiry_days: int = Field(
+        default=365,
+        description="Maximum API token lifetime in days (0 = unlimited, allows non-expiring)",
+    )
 
     # Docker service discovery
     docker_network: Optional[str] = Field(

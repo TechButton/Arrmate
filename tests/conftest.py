@@ -22,7 +22,12 @@ try:
 finally:
     os.chdir(_ORIG_CWD)
 
+import bcrypt as _bcrypt  # noqa: E402
 import pytest  # noqa: E402
+
+# Cheap bcrypt work factor for tests only (production uses the library default).
+_orig_gensalt = _bcrypt.gensalt
+_bcrypt.gensalt = lambda rounds=4, prefix=b"2b": _orig_gensalt(4, prefix)
 
 _SERVICE_FIELDS = [
     name for name in type(_settings).model_fields

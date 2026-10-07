@@ -179,15 +179,6 @@ async def login_page(
     if no_users:
         return RedirectResponse(url="/web/register", status_code=303)
 
-    # Show default-credentials hint when the admin account still has the factory password
-    show_default_creds = False
-    try:
-        admin = user_db.get_user_by_username("admin")
-        if admin and admin.get("must_change_password"):
-            show_default_creds = True
-    except Exception:
-        pass
-
     from ...config.settings import settings as _settings
     return templates.TemplateResponse(
         request,
@@ -195,7 +186,6 @@ async def login_page(
         {
             "next": safe_next_url(next),
             "error": error,
-            "show_default_creds": show_default_creds,
             "plex_sso_enabled": _settings.plex_sso_enabled,
         },
     )
@@ -254,7 +244,6 @@ async def login_submit(
         {
             "next": safe_next_url(next),
             "error": "Invalid username or password",
-            "show_default_creds": False,
             "plex_sso_enabled": _settings.plex_sso_enabled,
         },
         status_code=401,
@@ -290,7 +279,6 @@ async def plex_sso_start(
             {
                 "next": safe_next_url(next),
                 "error": "Too many login attempts. Please try again later.",
-                "show_default_creds": False,
                 "plex_sso_enabled": True,
             },
             status_code=429,

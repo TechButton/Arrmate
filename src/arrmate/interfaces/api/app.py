@@ -39,7 +39,10 @@ class TokenLoginRequest(BaseModel):
     token_name: str = Field(default="API Token", description="Friendly name for this token")
     expires_days: Optional[int] = Field(
         default=None,
-        description="Token lifetime in days (omit or null for no expiry)",
+        description=(
+            "Token lifetime in days. Omit for the server default "
+            "(API_TOKEN_DEFAULT_EXPIRY_DAYS); capped at API_TOKEN_MAX_EXPIRY_DAYS."
+        ),
     )
 
 
@@ -159,7 +162,7 @@ async def health() -> Dict[str, str]:
 
 @app.post("/api/v1/auth/token", response_model=TokenLoginResponse, tags=["auth"])
 async def login_for_token(req: TokenLoginRequest, request: Request) -> TokenLoginResponse:
-    """Exchange username + password for a long-lived API Bearer token.
+    """Exchange username + password for an expiring API Bearer token.
 
     The token is shown **only once** in the response — store it securely.
     Subsequent requests must include `Authorization: Bearer <token>`.
@@ -178,6 +181,12 @@ async def login_for_token(req: TokenLoginRequest, request: Request) -> TokenLogi
         raise HTTPException(status_code=401, detail="Invalid username or password")
     if not db_user.get("enabled"):
         raise HTTPException(status_code=403, detail="Account is disabled")
+    if db_user.get("must_change_password"):
+        raise HTTPException(
+            status_code=403,
+            detail="Password change required. Sign in to the web UI and set a new "
+                   "password before requesting API tokens.",
+        )
 
     token_id, plain_token = user_db.create_api_token(
         user_id=db_user["id"],

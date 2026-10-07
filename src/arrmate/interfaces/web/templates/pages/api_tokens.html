@@ -48,10 +48,10 @@
                 <div>
                     <label class="block text-sm text-gray-400 mb-1">
                         Expires in days
-                        <span class="text-gray-600 text-xs">(leave blank = never)</span>
+                        <span class="text-gray-600 text-xs">(leave blank = {{ settings.api_token_default_expiry_days or "never" }}{% if settings.api_token_default_expiry_days %} days{% endif %}{% if settings.api_token_max_expiry_days %}, max {{ settings.api_token_max_expiry_days }}{% endif %})</span>
                     </label>
                     <input type="number" name="expires_days" min="1" max="3650"
-                           placeholder="e.g. 365"
+                           placeholder="e.g. 90"
                            class="w-full bg-gray-800 border border-gray-600 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary-500">
                 </div>
             </div>

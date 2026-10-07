@@ -75,7 +75,8 @@ def init_db() -> None:
                 enabled INTEGER NOT NULL DEFAULT 1,
                 created_at TEXT NOT NULL,
                 invited_by TEXT,
-                must_change_password INTEGER NOT NULL DEFAULT 0
+                must_change_password INTEGER NOT NULL DEFAULT 0,
+                session_version INTEGER NOT NULL DEFAULT 0
             );
 
             CREATE TABLE IF NOT EXISTS invites (
@@ -140,6 +141,7 @@ def init_db() -> None:
             "ALTER TABLE users ADD COLUMN auth_provider TEXT NOT NULL DEFAULT 'local'",
             "ALTER TABLE media_requests ADD COLUMN notified_queued INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE media_requests ADD COLUMN notified_imported INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0",
         ]:
             try:
                 conn.execute(_migration_sql)
@@ -163,28 +165,144 @@ def init_db() -> None:
     if count == 0:
         _migrate_from_auth_json()
 
-    # If still no users (no auth.json either), create default admin account
+    # If still no users (no auth.json either), create the initial admin account
     with _get_conn() as conn:
         count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
     if count == 0:
         _create_default_admin()
+    else:
+        _rotate_factory_default_password()
+
+    _apply_api_token_expiry_to_legacy_tokens()
+
+
+# Password shipped by Arrmate <= 2.2.x for the auto-created admin account.
+# Kept only so existing installs that never changed it can be detected and rotated.
+_LEGACY_DEFAULT_PASSWORD = b"changeme123"  # nosec B105
+
+
+def _generate_initial_password() -> str:
+    return secrets.token_urlsafe(18)
+
+
+def _announce_initial_password(username: str, password: str, reason: str) -> None:
+    """Print a one-time admin password to stderr (the container log).
+
+    Deliberately bypasses the logging module so the password is not shipped to
+    log aggregators that only collect structured application logs.
+    """
+    import sys
+
+    bar = "=" * 72
+    print(
+        f"\n{bar}\n"
+        f"  ARRMATE: {reason}\n"
+        f"    username: {username}\n"
+        f"    password: {password}\n"
+        f"  This password is shown ONCE. You must change it at first sign-in.\n"
+        f"  Lost it? Run: docker exec -u arrmate <container> arrmate reset-admin-password\n"
+        f"{bar}\n",
+        file=sys.stderr,
+        flush=True,
+    )
 
 
 def _create_default_admin() -> None:
-    """Create the default admin/changeme123 account on fresh installs."""
+    """Create the initial admin account on fresh installs.
+
+    The password comes from INITIAL_ADMIN_PASSWORD when set, otherwise it is
+    randomly generated and printed once to the container log. Either way the
+    account is flagged must_change_password, which blocks the web UI and API
+    token issuance until a new password is chosen.
+    """
+    from ..config.settings import settings
+
     try:
-        password_hash = _bcrypt.hashpw(b"changeme123", _bcrypt.gensalt()).decode()
+        configured = (settings.initial_admin_password or "").strip()
+        password = configured or _generate_initial_password()
+        password_hash = _bcrypt.hashpw(password.encode(), _bcrypt.gensalt()).decode()
         with _get_conn() as conn:
-            conn.execute(
+            cursor = conn.execute(
                 """INSERT OR IGNORE INTO users
                    (id, username, password_hash, role, enabled, created_at, must_change_password)
                    VALUES (?, 'admin', ?, 'admin', 1, ?, 1)""",
                 (_new_id(), password_hash, _now()),
             )
             conn.commit()
-        logger.info("Created default admin account (username: admin) — change password on first login")
+        if cursor.rowcount:
+            logger.info("Created initial admin account (username: admin)")
+            if not configured:
+                _announce_initial_password("admin", password, "initial admin account created")
     except Exception as e:
         logger.warning("Failed to create default admin: %s", e)
+
+
+def _rotate_factory_default_password() -> None:
+    """Replace the legacy admin/changeme123 password on existing installs.
+
+    Installs created by Arrmate <= 2.2.x whose admin never changed the factory
+    password are trivially compromised, so that password is replaced with a
+    random one (printed once to the container log). Accounts with any other
+    password are not touched.
+    """
+    try:
+        with _get_conn() as conn:
+            rows = conn.execute(
+                "SELECT id, username, password_hash FROM users "
+                "WHERE must_change_password = 1 AND auth_provider = 'local'"
+            ).fetchall()
+        for row in rows:
+            try:
+                is_default = _bcrypt.checkpw(
+                    _LEGACY_DEFAULT_PASSWORD, row["password_hash"].encode()
+                )
+            except Exception:
+                is_default = False
+            if not is_default:
+                continue
+            password = _generate_initial_password()
+            new_hash = _bcrypt.hashpw(password.encode(), _bcrypt.gensalt()).decode()
+            with _get_conn() as conn:
+                conn.execute(
+                    "UPDATE users SET password_hash = ?, must_change_password = 1, "
+                    "session_version = session_version + 1 WHERE id = ?",
+                    (new_hash, row["id"]),
+                )
+                conn.execute("DELETE FROM api_tokens WHERE user_id = ?", (row["id"],))
+                conn.commit()
+            logger.warning(
+                "Replaced the factory-default password of account '%s' and revoked its "
+                "API tokens", row["username"],
+            )
+            _announce_initial_password(
+                row["username"], password,
+                "factory-default password replaced (security update)",
+            )
+    except Exception as e:
+        logger.warning("Failed to check for factory-default passwords: %s", e)
+
+
+def reset_admin_password(username: str = "admin") -> str | None:
+    """Set a new random password for *username* (forces change at next login).
+
+    Returns the new plain-text password, or None if the user does not exist or
+    is a Plex SSO account. Also invalidates sessions and revokes API tokens.
+    """
+    _ensure_db()
+    user = get_user_by_username(username)
+    if not user or user.get("auth_provider") == "plex":
+        return None
+    password = _generate_initial_password()
+    new_hash = _bcrypt.hashpw(password.encode(), _bcrypt.gensalt()).decode()
+    with _get_conn() as conn:
+        conn.execute(
+            "UPDATE users SET password_hash = ?, must_change_password = 1, enabled = 1, "
+            "session_version = session_version + 1 WHERE id = ?",
+            (new_hash, user["id"]),
+        )
+        conn.execute("DELETE FROM api_tokens WHERE user_id = ?", (user["id"],))
+        conn.commit()
+    return password
 
 
 def _migrate_from_auth_json() -> None:
@@ -644,6 +762,49 @@ def _hash_token(plain_token: str) -> str:
     return hashlib.sha256(plain_token.encode()).hexdigest()
 
 
+def effective_token_expiry_days(requested: int | None) -> int | None:
+    """Apply API_TOKEN_DEFAULT_EXPIRY_DAYS / API_TOKEN_MAX_EXPIRY_DAYS to a request.
+
+    Returns the lifetime in days, or None for a non-expiring token (only possible
+    when both settings are 0).
+    """
+    from ..config.settings import settings
+
+    default_days = max(0, int(settings.api_token_default_expiry_days or 0))
+    max_days = max(0, int(settings.api_token_max_expiry_days or 0))
+    days = requested if requested and requested > 0 else (default_days or None)
+    if max_days:
+        days = min(days, max_days) if days else max_days
+    return days
+
+
+def _apply_api_token_expiry_to_legacy_tokens() -> None:
+    """Give pre-existing non-expiring tokens an expiry (one-time grace period).
+
+    Tokens minted by Arrmate <= 2.2.x never expired. When a maximum lifetime is
+    configured, such tokens get ``now + default lifetime`` so that they stop
+    working eventually instead of living forever.
+    """
+    days = effective_token_expiry_days(None)
+    if not days:
+        return
+    try:
+        expires_at = (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
+        with _get_conn() as conn:
+            cursor = conn.execute(
+                "UPDATE api_tokens SET expires_at = ? WHERE expires_at IS NULL",
+                (expires_at,),
+            )
+            conn.commit()
+        if cursor.rowcount:
+            logger.warning(
+                "%d non-expiring API token(s) will now expire on %s",
+                cursor.rowcount, expires_at[:10],
+            )
+    except Exception as e:
+        logger.warning("Failed to apply API token expiry: %s", e)
+
+
 def create_api_token(
     user_id: str,
     name: str,
@@ -659,6 +820,7 @@ def create_api_token(
     token_hash = _hash_token(plain_token)
     token_prefix = plain_token[:12]  # "amt_XXXXXXXX" — safe to display
     token_id = _new_id()
+    expires_days = effective_token_expiry_days(expires_days)
     expires_at = None
     if expires_days:
         expires_at = (datetime.now(timezone.utc) + timedelta(days=expires_days)).isoformat()
@@ -685,7 +847,8 @@ def validate_api_token(plain_token: str) -> dict | None:
         with _get_conn() as conn:
             row = conn.execute(
                 """SELECT t.id AS token_id, t.enabled AS token_enabled, t.expires_at,
-                          u.id AS user_id, u.username, u.role, u.enabled AS user_enabled
+                          u.id AS user_id, u.username, u.role, u.enabled AS user_enabled,
+                          u.must_change_password
                    FROM api_tokens t
                    JOIN users u ON t.user_id = u.id
                    WHERE t.token_hash = ?""",
@@ -695,6 +858,8 @@ def validate_api_token(plain_token: str) -> dict | None:
                 return None
             row = dict(row)
             if not row["token_enabled"] or not row["user_enabled"]:
+                return None
+            if row["must_change_password"]:
                 return None
             if row["expires_at"]:
                 exp = datetime.fromisoformat(row["expires_at"])

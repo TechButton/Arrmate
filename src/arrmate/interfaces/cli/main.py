@@ -194,6 +194,25 @@ def config() -> None:
     console.print()
 
 
+@app.command("reset-admin-password")
+def reset_admin_password(
+    username: str = typer.Option("admin", "--username", "-u", help="Local account to reset"),
+) -> None:
+    """Set a new random password for a local account (must be changed at next login).
+
+    Also signs the account out everywhere and revokes its API tokens.
+    In Docker run it as the app user: docker exec -u arrmate <container> arrmate reset-admin-password
+    """
+    from ...auth import user_db
+
+    password = user_db.reset_admin_password(username)
+    if password is None:
+        console.print(f"[red]No local account named '{username}'.[/red]")
+        raise typer.Exit(code=1)
+    console.print(f"\nNew password for [bold]{username}[/bold]: [yellow]{password}[/yellow]")
+    console.print("You will be asked to change it at the next sign-in.\n")
+
+
 def main() -> None:
     """Entry point for the CLI."""
     app()
