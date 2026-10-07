@@ -125,3 +125,15 @@ async def test_executor_drops_files_outside_roots(monkeypatch, tmp_path):
 def test_allowed_roots_env_parsing(monkeypatch, raw, expected):
     monkeypatch.setenv("TRANSCODE_ALLOWED_ROOTS", raw)
     assert Settings(_env_file=None).transcode_allowed_roots == expected
+
+
+@pytest.mark.parametrize("method, path", [
+    ("get", "/web/downloads/status"),
+    ("post", "/web/downloads/speed"),
+])
+def test_download_manager_partials_require_power_user(as_role, method, path):
+    """The /web/downloads page is power-user only; its partials must be too."""
+    c = as_role("user")
+    resp = getattr(c, method)(path, **({"data": {"manager": "sabnzbd", "speed": "0"}}
+                                        if method == "post" else {}))
+    assert resp.status_code == 403

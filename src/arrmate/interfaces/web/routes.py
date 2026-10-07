@@ -3598,7 +3598,8 @@ async def downloads_page(request: Request):
     )
 
 
-@router.get("/downloads/status", response_class=HTMLResponse)
+@router.get("/downloads/status", response_class=HTMLResponse,
+            dependencies=[Depends(require_power_user)])
 async def downloads_status(request: Request):
     """HTMX partial: live download queue from all configured managers."""
     from ...clients.sabnzbd import SABnzbdClient
@@ -3677,7 +3678,8 @@ async def downloads_status(request: Request):
     )
 
 
-@router.post("/downloads/speed", response_class=HTMLResponse)
+@router.post("/downloads/speed", response_class=HTMLResponse,
+             dependencies=[Depends(require_power_user)])
 async def set_download_speed(
     request: Request,
     manager: str = Form(...),
