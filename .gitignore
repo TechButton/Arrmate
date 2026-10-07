@@ -70,3 +70,6 @@ config/*.json
 # Claude Code
 .claude/
 CLAUDE.md
+
+# Windows dev venv
+.venv-win/

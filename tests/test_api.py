@@ -4,14 +4,17 @@ from fastapi.testclient import TestClient
 from unittest.mock import patch, AsyncMock
 
 
-@pytest.fixture
-def client():
-    from arrmate.interfaces.api.app import app
-    return TestClient(app, raise_server_exceptions=False)
+def _as_admin(app):
+    from arrmate.auth.dependencies import get_api_user
+    app.dependency_overrides[get_api_user] = lambda: {
+        "user_id": "test", "username": "test", "role": "admin", "token_id": "test"
+    }
 
 
-def test_execute_command_rejects_oversized_input(client):
+def test_execute_command_rejects_oversized_input(client, app):
     """Commands over 2000 characters must be rejected with 422."""
+    # Authenticate first: FastAPI resolves auth dependencies before body validation.
+    _as_admin(app)
     oversized = "a" * 2001
     resp = client.post(
         "/api/v1/execute",
