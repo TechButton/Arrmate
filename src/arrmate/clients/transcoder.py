@@ -373,7 +373,8 @@ async def run_transcode_job(job_id: str, files: List[Dict[str, Any]]) -> None:
 
         except Exception as exc:
             job["failed"] += 1
-            job["errors"].append(f"{file_info['title']}: {exc}")
+            from ..core.redact import safe_error
+            job["errors"].append(f"{file_info['title']}: {safe_error(exc)}")
 
     job["current_file"] = None
     job["status"] = "cancelled" if job.get("cancelled") else "completed"

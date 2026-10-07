@@ -57,6 +57,7 @@ from ...core.command_parser import CommandParser
 from ...core.executor import Executor
 from ...core.intent_engine import IntentEngine
 from ...core.models import ActionType
+from ...core.redact import safe_error
 
 logger = logging.getLogger(__name__)
 
@@ -1317,7 +1318,7 @@ async def save_services(request: Request):
         return templates.TemplateResponse(
             request,
             "components/toast.html",
-            {"type": "error", "message": f"Failed to save: {e}"},
+            {"type": "error", "message": f"Failed to save: {safe_error(e)}"},
         )
 
 
@@ -1391,7 +1392,7 @@ async def parse_command(request: Request, command: str = Form(...)):
             request,
             "partials/command_preview.html",
             {
-                "error": str(e),
+                "error": safe_error(e),
                 "command": command,
             },
         )
@@ -1621,7 +1622,7 @@ async def execute_command(
 
         except Exception as e:
             logger.exception("Unhandled error in execute_command for %r", command)
-            raw = str(e)
+            raw = safe_error(e)
             if "400" in raw:
                 friendly = "The media service rejected the request (HTTP 400). The item may already exist or have invalid data."
             elif any(c in raw for c in ("401", "403")):
@@ -1633,7 +1634,7 @@ async def execute_command(
             elif "failed to parse" in raw.lower():
                 friendly = "The AI had trouble understanding that request. Try rephrasing it."
             else:
-                friendly = f"Something went wrong: {raw}"
+                friendly = "Something went wrong while running that command. The details were written to the server log."
 
             return templates.TemplateResponse(
                 request,
@@ -1642,7 +1643,8 @@ async def execute_command(
                     "result": {
                         "success": False,
                         "message": friendly,
-                        "errors": [raw],
+                        # Redacted technical detail for admins only
+                        "errors": [raw] if user_role == "admin" else [],
                     },
                     "original_command": command,
                     "show_toast": True,
@@ -1651,22 +1653,17 @@ async def execute_command(
                 },
             )
 
-    except Exception as fatal:
-        import traceback
-        tb = traceback.format_exc()
+    except Exception:
+        # Never show tracebacks to users; they go to the server log only.
         logger.exception("Fatal error rendering execute_command response for %r", command)
-        safe_tb = tb.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         return HTMLResponse(
-            content=f"""<div class="card border-red-700/50 p-4">
+            content="""<div class="card border-red-700/50 p-4">
   <div class="flex gap-3 items-start">
     <span class="text-2xl flex-shrink-0">❌</span>
     <div class="flex-1 min-w-0">
       <p class="text-red-400 font-semibold mb-1">Internal server error</p>
-      <p class="text-gray-300 text-sm">An unexpected error occurred while processing your command.</p>
-      <details class="mt-3">
-        <summary class="text-xs text-gray-500 cursor-pointer hover:text-gray-400 select-none">▶ Show technical details</summary>
-        <pre class="mt-2 text-xs text-gray-400 bg-gray-900 p-3 rounded overflow-x-auto whitespace-pre-wrap border border-gray-700/50">{safe_tb}</pre>
-      </details>
+      <p class="text-gray-300 text-sm">An unexpected error occurred while processing your command.
+        The details were written to the server log.</p>
     </div>
   </div>
 </div>""",
@@ -2091,7 +2088,7 @@ async def add_to_library(
         return templates.TemplateResponse(
             request,
             "components/toast.html",
-            {"type": "error", "message": str(e)},
+            {"type": "error", "message": safe_error(e)},
         )
     except Exception as e:
         return templates.TemplateResponse(
@@ -2099,7 +2096,7 @@ async def add_to_library(
             "components/toast.html",
             {
                 "type": "error",
-                "message": f"Failed to add '{title}': {str(e)}",
+                "message": f"Failed to add '{title}': {safe_error(e)}",
             },
         )
 
@@ -2282,7 +2279,7 @@ async def upcoming_content(
                     "air_time_est": _parse_air_time(ep.get("airDateUtc", "")),
                 })
         except Exception as e:
-            error = str(e)
+            error = safe_error(e)
 
     # --- Radarr ---
     if settings.radarr_url and settings.radarr_api_key:
@@ -2329,7 +2326,7 @@ async def upcoming_content(
                 })
         except Exception as ex:
             if not error:
-                error = str(ex)
+                error = safe_error(ex)
 
     events.sort(key=lambda e: (e["date"], e.get("show") or e["title"]))
     grouped = [
@@ -2596,7 +2593,7 @@ async def plex_history(
                     "user": user_name,
                 })
         except Exception as e:
-            error = str(e)
+            error = safe_error(e)
         finally:
             await plex.close()
     else:
@@ -2642,7 +2639,7 @@ async def plex_continue_watching(
                     "year": item.get("year"),
                 })
         except Exception as e:
-            error = str(e)
+            error = safe_error(e)
         finally:
             await plex.close()
     else:
@@ -2685,7 +2682,7 @@ async def plex_on_deck(
                     "summary": item.get("summary", "")[:120],
                 })
         except Exception as e:
-            error = str(e)
+            error = safe_error(e)
         finally:
             await plex.close()
     else:
@@ -2731,7 +2728,7 @@ async def plex_recently_added(
                     "added_at": item.get("addedAt", 0),
                 })
         except Exception as e:
-            error = str(e)
+            error = safe_error(e)
         finally:
             await plex.close()
     else:
@@ -2764,7 +2761,7 @@ async def plex_by_title(
                 raw = await plex.get_history(limit=5000)
                 plex_cache.populate_cache(raw)
             except Exception as e:
-                error = str(e)
+                error = safe_error(e)
             finally:
                 await plex.close()
         else:
@@ -2875,7 +2872,7 @@ async def plex_bytitle_sync(request: Request):
         return templates.TemplateResponse(
             request,
             "components/toast.html",
-            {"type": "error", "message": f"Sync failed: {e}"},
+            {"type": "error", "message": f"Sync failed: {safe_error(e)}"},
         )
     finally:
         await plex.close()
@@ -2901,7 +2898,7 @@ async def plex_butler(request: Request):
                     "enabled": api.get("enabled", True),
                 })
         except Exception as e:
-            error = str(e)
+            error = safe_error(e)
         finally:
             await plex.close()
     else:
@@ -3119,7 +3116,7 @@ async def plex_playlists(request: Request):
                     "summary": pl.get("summary", ""),
                 })
         except Exception as e:
-            error = str(e)
+            error = safe_error(e)
         finally:
             await plex.close()
     else:
@@ -3190,7 +3187,7 @@ async def plex_sessions_panel(request: Request):
                     "thumb": _plex_thumb_url(s.get("thumb") or s.get("grandparentThumb", "")) if (s.get("thumb") or s.get("grandparentThumb")) else None,
                 })
         except Exception as e:
-            error = str(e)
+            error = safe_error(e)
         finally:
             await plex.close()
     else:
@@ -3267,7 +3264,7 @@ async def plex_share_panel(request: Request):
                         "section_titles": [s.get("title", "") for s in shared_sections],
                     })
         except Exception as e:
-            error = str(e)
+            error = safe_error(e)
         finally:
             await plex.close()
             await plex_tv.close()
@@ -3332,7 +3329,7 @@ async def plex_share_invite(request: Request):
         resp.headers["HX-Trigger"] = "plexShareUpdated"
         return resp
     except Exception as e:
-        msg = str(e)
+        msg = safe_error(e)
         if "400" in msg:
             msg = "Could not send invite — user may already have access, or email not found on plex.tv"
         elif "401" in msg or "403" in msg:
@@ -3456,7 +3453,7 @@ async def toggle_monitor(
         return templates.TemplateResponse(
             request,
             "components/toast.html",
-            {"type": "error", "message": str(e)},
+            {"type": "error", "message": safe_error(e)},
         )
 
 
@@ -3494,7 +3491,7 @@ async def upgrade_item(
         return templates.TemplateResponse(
             request,
             "components/toast.html",
-            {"type": "error", "message": str(e)},
+            {"type": "error", "message": safe_error(e)},
         )
 
 
@@ -3522,7 +3519,7 @@ async def more_seasons(
         return templates.TemplateResponse(
             request,
             "components/toast.html",
-            {"type": "error", "message": str(e)},
+            {"type": "error", "message": safe_error(e)},
         )
 
 
@@ -3559,7 +3556,7 @@ async def remove_item(
         return templates.TemplateResponse(
             request,
             "components/toast.html",
-            {"type": "error", "message": str(e)},
+            {"type": "error", "message": safe_error(e)},
         )
 
 
@@ -3620,7 +3617,7 @@ async def downloads_status(request: Request):
                 "name": "SABnzbd", "type": "sabnzbd", "status": status, "queue": queue,
             })
         except Exception as e:
-            managers.append({"name": "SABnzbd", "type": "sabnzbd", "error": str(e)})
+            managers.append({"name": "SABnzbd", "type": "sabnzbd", "error": safe_error(e)})
         finally:
             await client.close()
 
@@ -3633,7 +3630,7 @@ async def downloads_status(request: Request):
             queue = await client.get_queue()
             managers.append({"name": "NZBget", "type": "nzbget", "status": status, "queue": queue})
         except Exception as e:
-            managers.append({"name": "NZBget", "type": "nzbget", "error": str(e)})
+            managers.append({"name": "NZBget", "type": "nzbget", "error": safe_error(e)})
         finally:
             await client.close()
 
@@ -3651,7 +3648,7 @@ async def downloads_status(request: Request):
                 "status": info, "queue": torrents,
             })
         except Exception as e:
-            managers.append({"name": "qBittorrent", "type": "qbittorrent", "error": str(e)})
+            managers.append({"name": "qBittorrent", "type": "qbittorrent", "error": safe_error(e)})
         finally:
             await client.close()
 
@@ -3669,7 +3666,7 @@ async def downloads_status(request: Request):
                 "status": session, "queue": torrents,
             })
         except Exception as e:
-            managers.append({"name": "Transmission", "type": "transmission", "error": str(e)})
+            managers.append({"name": "Transmission", "type": "transmission", "error": safe_error(e)})
         finally:
             await client.close()
 
@@ -3719,7 +3716,7 @@ async def set_download_speed(
         return templates.TemplateResponse(
             request,
             "components/toast.html",
-            {"type": "error", "message": str(e)},
+            {"type": "error", "message": safe_error(e)},
         )
 
 
@@ -3772,7 +3769,7 @@ async def set_download_priority(
         return templates.TemplateResponse(
             request,
             "components/toast.html",
-            {"type": "error", "message": str(e)},
+            {"type": "error", "message": safe_error(e)},
         )
 
 
@@ -3823,7 +3820,7 @@ async def move_download_item(
         return templates.TemplateResponse(
             request,
             "components/toast.html",
-            {"type": "error", "message": str(e)},
+            {"type": "error", "message": safe_error(e)},
         )
 
 
@@ -3863,7 +3860,7 @@ async def pause_download_item(
         return templates.TemplateResponse(
             request,
             "components/toast.html",
-            {"type": "error", "message": str(e)},
+            {"type": "error", "message": safe_error(e)},
         )
 
 
@@ -3903,7 +3900,7 @@ async def resume_download_item(
         return templates.TemplateResponse(
             request,
             "components/toast.html",
-            {"type": "error", "message": str(e)},
+            {"type": "error", "message": safe_error(e)},
         )
 
 
@@ -3963,7 +3960,7 @@ async def add_download(
         return templates.TemplateResponse(
             request,
             "components/toast.html",
-            {"type": "error", "message": str(e)},
+            {"type": "error", "message": safe_error(e)},
         )
 
 
@@ -4020,7 +4017,7 @@ async def prowlarr_search(
             cat_ids = [int(c) for c in categories.split(",") if c.strip().isdigit()] if categories else None
             results = await client.search(query, categories=cat_ids)
         except Exception as e:
-            error = str(e)
+            error = safe_error(e)
         finally:
             await client.close()
 
@@ -4091,7 +4088,7 @@ async def prowlarr_send(
         return templates.TemplateResponse(
             request,
             "components/toast.html",
-            {"type": "error", "message": str(e)},
+            {"type": "error", "message": safe_error(e)},
         )
 
 
@@ -4409,7 +4406,7 @@ async def discover_results(
 
     except Exception as e:
         logger.error("Discover error (category=%s): %s", category, e)
-        error = str(e)
+        error = safe_error(e)
         items = []
 
     return templates.TemplateResponse(
@@ -4498,7 +4495,7 @@ async def discover_add(
     except Exception as e:
         # Try to extract the actual error message from the HTTP response body
         # (Sonarr/Radarr return JSON arrays like [{"errorMessage": "..."}] on 400)
-        detail = str(e)
+        detail = safe_error(e)
         if hasattr(e, "response"):
             try:
                 body = e.response.json()
@@ -4570,7 +4567,7 @@ async def discover_request(
             request,
             "partials/discover_add_btn.html",
             {"success": False,
-             "message": str(e), "media_type": "audiobook"},
+             "message": safe_error(e), "media_type": "audiobook"},
         )
     finally:
         await rmab.close()
@@ -4638,7 +4635,7 @@ async def tags_list(
         else:
             error = f"{service.capitalize()} is not configured"
     except Exception as e:
-        error = str(e)
+        error = safe_error(e)
 
     return templates.TemplateResponse(
         request,
@@ -4678,7 +4675,7 @@ async def tags_create(
         else:
             error = f"{service.capitalize()} is not configured"
     except Exception as e:
-        error = str(e)
+        error = safe_error(e)
 
     if error:
         return templates.TemplateResponse(
@@ -4726,7 +4723,7 @@ async def tags_delete(
         else:
             error = f"{service.capitalize()} is not configured"
     except Exception as e:
-        error = str(e)
+        error = safe_error(e)
 
     if error:
         return templates.TemplateResponse(

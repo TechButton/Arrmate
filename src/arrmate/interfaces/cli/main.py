@@ -12,6 +12,9 @@ from ...config.settings import settings
 from ...core.command_parser import CommandParser
 from ...core.executor import Executor
 from ...core.intent_engine import IntentEngine
+from ...core.redact import install_log_redaction
+
+install_log_redaction()
 
 app = typer.Typer(
     name="arrmate",

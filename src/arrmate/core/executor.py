@@ -22,6 +22,7 @@ from ..clients.transcoder import (
 )
 from ..config.settings import settings
 from .models import ActionType, ExecutionResult, Intent
+from .redact import safe_error
 
 logger = logging.getLogger(__name__)
 
@@ -87,10 +88,12 @@ class Executor:
                 await client.close()
 
         except Exception as e:
+            logger.exception("Execution of %s failed", intent.action)
+            detail = safe_error(e)
             return ExecutionResult(
                 success=False,
-                message=f"Execution failed: {str(e)}",
-                errors=[str(e)],
+                message=f"Execution failed: {detail}",
+                errors=[detail],
             )
 
     async def _execute_remove(
@@ -736,10 +739,11 @@ class Executor:
         try:
             files = await scan_for_transcode(media_type=media_type, title=title)
         except Exception as exc:
+            detail = safe_error(exc)
             return ExecutionResult(
                 success=False,
-                message=f"Failed to scan library: {exc}",
-                errors=[str(exc)],
+                message=f"Failed to scan library: {detail}",
+                errors=[detail],
             )
 
         scanned = len(files)
@@ -1158,9 +1162,9 @@ def _extract_arr_error(exc: Exception) -> str:
         try:
             body = resp.json()
             if isinstance(body, list) and body:
-                return body[0].get("errorMessage") or body[0].get("message") or str(exc)
+                return body[0].get("errorMessage") or body[0].get("message") or safe_error(exc)
             if isinstance(body, dict):
-                return body.get("message") or body.get("errorMessage") or str(exc)
+                return body.get("message") or body.get("errorMessage") or safe_error(exc)
         except Exception:
             pass
-    return str(exc)
+    return safe_error(exc)

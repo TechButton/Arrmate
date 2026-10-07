@@ -25,9 +25,13 @@ from ...core.command_parser import CommandParser
 from ...core.executor import Executor
 from ...core.intent_engine import IntentEngine
 from ...core.models import ExecutionResult, ServiceInfo
+from ...core.redact import install_log_redaction, safe_error
 from ..web.routes import auth_router, router as web_router
 
 logger = logging.getLogger(__name__)
+
+# Scrub API keys/tokens from every log record (incl. httpx request logs).
+install_log_redaction()
 
 
 # ── Request / Response models ─────────────────────────────────────────────────
@@ -281,7 +285,7 @@ async def execute_command(
     except HTTPException:
         raise
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=safe_error(e))
     except Exception as e:
         logger.exception("Unhandled error in execute_command: %s", e)
         raise HTTPException(status_code=500, detail="An internal error occurred")
@@ -296,8 +300,9 @@ async def get_services(user: dict = Depends(get_api_user)) -> Dict[str, ServiceI
     """Get status of all configured media services."""
     try:
         return await discover_services()
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        logger.exception("Service discovery failed")
+        raise HTTPException(status_code=500, detail="An internal error occurred")
 
 
 @app.get("/api/v1/config", tags=["meta"])
