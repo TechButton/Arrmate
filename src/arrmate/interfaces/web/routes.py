@@ -1421,17 +1421,88 @@ def _permission_denied_result(request: Request, action: ActionType):
     )
 
 
+# ── Signed delete confirmations ──────────────────────────────────────────────
+# The confirm step must execute exactly the intent the user was shown, never a
+# fresh LLM parse of the free-text command (which could resolve to a different
+# item). The resolved intent is signed into the confirm form instead.
+
+_DELETE_CONFIRM_SALT = "arrmate-delete-confirm"
+_DELETE_CONFIRM_MAX_AGE = 300  # seconds
+_used_confirm_nonces: dict[str, float] = {}
+
+
+def _sign_delete_intent(intent, user_id: str) -> str:
+    """Return a signed, expiring token for one specific resolved delete intent."""
+    import secrets as _secrets
+    from itsdangerous import URLSafeTimedSerializer
+
+    s = URLSafeTimedSerializer(auth_manager.get_secret_key(), salt=_DELETE_CONFIRM_SALT)
+    return s.dumps({
+        "intent": intent.model_dump(mode="json"),
+        "uid": user_id,
+        "delete_files": True,
+        "nonce": _secrets.token_urlsafe(16),
+    })
+
+
+def _load_delete_intent(token: str, user_id: str):
+    """Verify a confirm token and return its Intent, or None if invalid.
+
+    Rejects tokens that are tampered with, older than five minutes, issued to
+    another user, already used, or not for a delete action.
+    """
+    import time as _time
+    from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
+    from ...core.models import Intent
+
+    if not token:
+        return None
+    s = URLSafeTimedSerializer(auth_manager.get_secret_key(), salt=_DELETE_CONFIRM_SALT)
+    try:
+        data = s.loads(token, max_age=_DELETE_CONFIRM_MAX_AGE)
+        intent = Intent.model_validate(data["intent"])
+        nonce = str(data["nonce"])
+    except (BadSignature, SignatureExpired, KeyError, TypeError, ValueError):
+        return None
+    if data.get("uid") != user_id or data.get("delete_files") is not True:
+        return None
+    if intent.action not in _DESTRUCTIVE_ACTIONS:
+        return None
+    now = _time.monotonic()
+    for n, ts in list(_used_confirm_nonces.items()):
+        if now - ts > _DELETE_CONFIRM_MAX_AGE:
+            del _used_confirm_nonces[n]
+    if nonce in _used_confirm_nonces:
+        return None
+    _used_confirm_nonces[nonce] = now
+    return intent
+
+
+def _describe_delete(intent) -> str:
+    title = intent.title or "this item"
+    if intent.episodes and intent.season:
+        ep_str = ", ".join(f"E{e:02d}" for e in sorted(intent.episodes))
+        return f"{title} – Season {intent.season} ({ep_str})"
+    if intent.season:
+        return f"{title} – Season {intent.season}"
+    return title
+
+
 @router.post("/command/execute", response_class=HTMLResponse)
 async def execute_command(
     request: Request,
-    command: str = Form(...),
+    command: str = Form(default="", max_length=2000),
     mode: str = Form(default=""),
     confirmed: str = Form(default=""),
+    confirm_token: str = Form(default=""),
 ):
     """Execute command and return result HTML with toast.
 
     mode: optional override — "transcode" to run FFmpeg instead of Sonarr/Radarr search.
-    'user' role cannot execute REMOVE or DELETE actions.
+    'user' role cannot execute REMOVE, DELETE or TRANSCODE actions.
+    Deletes are two-step: the first call renders a confirmation carrying a
+    signed copy of the resolved intent; the confirmed call executes exactly
+    that intent without consulting the LLM again.
     """
     current_user = get_current_user(request)
     user_role = current_user.get("role", "user") if current_user else "user"
@@ -1441,10 +1512,49 @@ async def execute_command(
     if mode == "transcode" and not is_privileged:
         return _permission_denied_result(request, ActionType.TRANSCODE)
 
+    if confirmed != "true" and not command.strip():
+        raise HTTPException(status_code=422, detail="command is required")
+
     # Outer guard: catches template-rendering failures so HTMX always gets a 200 with
     # visible HTML instead of a silent 500 that leaves the result area blank.
     try:
         try:
+            if confirmed == "true":
+                # Second step of a delete: run exactly the intent that was confirmed.
+                confirmed_intent = _load_delete_intent(
+                    confirm_token, current_user["user_id"] if current_user else ""
+                )
+                if confirmed_intent is None:
+                    return templates.TemplateResponse(
+                        request,
+                        "partials/execution_result.html",
+                        {
+                            "result": {
+                                "success": False,
+                                "message": "This confirmation has expired or is invalid. "
+                                           "Nothing was deleted — please run the command again.",
+                                "errors": [],
+                            },
+                            "show_toast": True,
+                            "toast_type": "error",
+                            "toast_message": "Delete confirmation expired",
+                        },
+                    )
+                if not is_privileged:
+                    return _permission_denied_result(request, confirmed_intent.action)
+                result = await get_executor().execute(confirmed_intent)
+                return templates.TemplateResponse(
+                    request,
+                    "partials/execution_result.html",
+                    {
+                        "result": result,
+                        "original_command": command,
+                        "show_toast": True,
+                        "toast_type": "success" if result.success else "error",
+                        "toast_message": result.message,
+                    },
+                )
+
             # Parse
             cmd_parser = await get_parser()
             intent = await cmd_parser.parse(command)
@@ -1480,22 +1590,16 @@ async def execute_command(
                 )
 
             # Require explicit confirmation for destructive actions (admin/power_user only)
-            if enriched.action in _DESTRUCTIVE_ACTIONS and confirmed != "true":
-                title = enriched.title or "this item"
-                if enriched.episodes and enriched.season:
-                    ep_str = ", ".join(f"E{e:02d}" for e in sorted(enriched.episodes))
-                    delete_description = f"{title} – Season {enriched.season} ({ep_str})"
-                elif enriched.season:
-                    delete_description = f"{title} – Season {enriched.season}"
-                else:
-                    delete_description = title
+            if enriched.action in _DESTRUCTIVE_ACTIONS:
                 return templates.TemplateResponse(
                     request,
                     "partials/delete_confirm.html",
                     {
-                        "delete_description": delete_description,
+                        "delete_description": _describe_delete(enriched),
                         "command": command,
-                        "mode": mode,
+                        "confirm_token": _sign_delete_intent(
+                            enriched, current_user["user_id"] if current_user else ""
+                        ),
                     },
                 )
 

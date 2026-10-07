@@ -1,8 +1,9 @@
-<!-- Hidden form data for the confirmed submission -->
+<!-- Hidden form data for the confirmed submission. The signed confirm_token
+     carries the exact resolved item; the command text is for display only. -->
 <form id="delete-confirm-data" style="display:none">
     <input type="hidden" name="command" value="{{ command | e }}">
     <input type="hidden" name="confirmed" value="true">
-    <input type="hidden" name="mode" value="{{ mode | e }}">
+    <input type="hidden" name="confirm_token" value="{{ confirm_token | e }}">
 </form>
 
 <div class="card border-red-700/60">
@@ -15,7 +16,7 @@
                 <strong class="text-white">{{ delete_description }}</strong>
                 and remove all associated files from disk.
             </p>
-            <p class="text-red-400/80 text-xs mt-2">This action cannot be undone.</p>
+            <p class="text-red-400/80 text-xs mt-2">This action cannot be undone. This confirmation expires in 5 minutes.</p>
         </div>
     </div>
 
