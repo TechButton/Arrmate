@@ -209,16 +209,17 @@ READMEABOOK_API_KEY=your-readmeabook-token
 
 ---
 
-### Step 4 — Log in and change the default password
+### Step 4 — Log in and set your admin password
 
-Open `http://your-server-ip:8000`. The default credentials are:
+On first start Arrmate creates an `admin` account with a **random password printed once to the container log**:
 
+```bash
+docker compose logs arrmate | grep -A3 "ARRMATE:"
 ```
-Username: admin
-Password: changeme123
-```
 
-You'll be prompted to set a new password immediately. Do this before sharing the URL with anyone.
+Open `http://your-server-ip:8000`, sign in as `admin` with that password, and choose a new one when prompted. (Prefer to pick the initial password yourself? Set `INITIAL_ADMIN_PASSWORD` in `.env` before the first start.)
+
+Lost it? `docker exec -u arrmate arrmate arrmate reset-admin-password` prints a new one.
 
 ---
 
@@ -230,8 +231,8 @@ Pick a role for the family member:
 
 | Role | What they can do |
 |------|-----------------|
-| **user** | Type commands, browse library, submit requests for new content — can't delete anything |
-| **power_user** | Everything a user can do, plus approve requests and execute commands directly |
+| **user** | Type commands, browse library, submit requests for new content — can't delete or transcode anything |
+| **power_user** | Everything a user can do, plus approve requests, delete (with confirmation), transcode and manage downloads |
 | **admin** | Full access — settings, user management, everything |
 
 Send them the invite link. They register their own account and can start typing immediately.
@@ -287,6 +288,17 @@ You can also configure all of this through the **Settings → AI / LLM tab** in 
 ---
 
 ## What's New
+
+### v2.3.0 — Security release
+
+Fixes several serious vulnerabilities. **Upgrade as soon as possible** and read the full notes in [CHANGELOG.md](CHANGELOG.md). Behaviour changes you need to know about:
+
+- **No more `admin` / `changeme123`.** Fresh installs get a random initial admin password, printed once to the container log. Existing installs still on `changeme123` get a new random password at startup (also printed to the log).
+- **New Plex SSO accounts need admin approval by default**, unless you configure `PLEX_SSO_ALLOWED_EMAILS`.
+- **API tokens expire** (90 days by default, 365 max). Existing non-expiring tokens get a 90-day expiry.
+- **Transcoding requires `TRANSCODE_ALLOWED_ROOTS`** and a power_user/admin account.
+- **Behind a reverse proxy?** Set `TRUSTED_PROXIES` so the login rate limiter sees real client IPs.
+- API docs (`/docs`) are admin-only by default (`API_DOCS=public` to restore).
 
 ### v2.1.0 — Plex SSO Improvements & Bug Fixes
 
@@ -480,6 +492,8 @@ Arrmate can scan your library for files not already in H.265 and convert them in
 
 Track progress at `/web/transcode`. Requires media files to be accessible inside the container — see volume mount comments in the compose file.
 
+Transcoding **replaces the original files**, so it is only available to power users and admins, and it stays disabled until you list your media directories in `TRANSCODE_ALLOWED_ROOTS` (e.g. `TRANSCODE_ALLOWED_ROOTS=/movies,/tv`). Files outside those directories are never touched.
+
 ### Subtitle Management (Bazarr)
 
 ```
@@ -507,24 +521,15 @@ Track progress at `/web/transcode`. Requires media files to be accessible inside
 
 ## Multi-User Authentication
 
-Fresh installs create a default admin account:
-
-```
-Username: admin
-Password: changeme123
-```
-
-You'll be prompted to change this on first login.
+Fresh installs create an `admin` account with a random password printed once to the container log (or `INITIAL_ADMIN_PASSWORD` if you set it). You'll be prompted to change it on first login.
 
 Invite additional users from the **Admin Panel** (`/web/admin`) → Invite Links. Send them the link — they register themselves with the role you chose.
 
-Sessions persist across restarts when `SECRET_KEY` is set in `.env`. To generate one:
+Sessions survive restarts: if `SECRET_KEY` is not set, a key is generated once and stored in `/data/secret_key`. Disabling, deleting or demoting a user takes effect immediately, and signing out or changing a password ends that user's other sessions.
 
-```bash
-python3 -c "import secrets; print(secrets.token_hex(32))"
-```
+Locked out? `docker exec -u arrmate arrmate arrmate reset-admin-password` sets a new random admin password.
 
-Locked out? Delete `/data/users.db` and restart — the default admin account will be recreated.
+See [docs/authentication.md](docs/authentication.md) for Plex SSO approval, rate limiting behind reverse proxies, API token expiry and more.
 
 ---
 
@@ -543,16 +548,19 @@ Or configure them in **Settings → Notifications** in the web UI.
 
 ## API
 
-The REST API lives at `/api/v1/`. Interactive docs: `http://localhost:8000/docs`.
+The REST API lives at `/api/v1/` and uses Bearer tokens (create one at `/web/api-tokens`). Interactive docs at `http://localhost:8000/docs` are visible to signed-in admins.
 
 ```bash
+# Get a token (expires after 90 days by default)
+curl -X POST http://localhost:8000/api/v1/auth/token \
+  -H "Content-Type: application/json" \
+  -d '{"username": "alice", "password": "…"}'
+
 # Execute a command
 curl -X POST http://localhost:8000/api/v1/execute \
+  -H "Authorization: Bearer amt_…" \
   -H "Content-Type: application/json" \
   -d '{"command": "list my TV shows"}'
-
-# With auth
-curl -u username:password http://localhost:8000/api/v1/services
 ```
 
 ---

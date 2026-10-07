@@ -59,4 +59,6 @@ python -m arrmate.interfaces.api.app
 docker exec arrmate curl http://sonarr:8989/api/v3/system/status?apikey=YOUR_KEY
 ```
 
-**Locked out** — delete `auth.json` from your data volume and restart.
+**Where's the admin password?** — on first start a random password is printed once to the container log: `docker compose logs arrmate | grep -A3 "ARRMATE:"`.
+
+**Locked out** — `docker exec -u arrmate arrmate arrmate reset-admin-password` prints a new admin password.

@@ -55,7 +55,14 @@ For production deployments:
 2. **Restrict network access** — expose Arrmate only to trusted networks or VPN.
 3. **Do not expose Ollama externally** — the Ollama API has no authentication;
    keep it internal to your Docker network.
-4. **Set `TRANSCODE_ALLOWED_ROOTS`** — limit ffmpeg to your media directories only.
-5. **Use strong, unique passwords** — change the default admin credentials
-   immediately after first login.
-6. **Rotate API tokens** regularly and revoke unused ones at `/web/api-tokens`.
+4. **Set `TRANSCODE_ALLOWED_ROOTS`** — transcoding stays disabled until it lists
+   your media directories, and ffmpeg never touches files outside them.
+5. **Use strong, unique passwords** — the initial admin password is random and
+   printed once to the container log; you must change it at first sign-in.
+6. **Set `TRUSTED_PROXIES`** to your reverse proxy's address so login rate
+   limiting uses real client IPs (X-Forwarded-For is ignored otherwise).
+7. **Keep Plex SSO approval on** (the default) or use `PLEX_SSO_ALLOWED_EMAILS`.
+8. **Rotate API tokens** regularly and revoke unused ones at `/web/api-tokens`.
+   Tokens expire after `API_TOKEN_DEFAULT_EXPIRY_DAYS` (90) by default.
+9. **Protect the data volume** — it holds `users.db`, `secret_key` and
+   `services.json` (service API keys).

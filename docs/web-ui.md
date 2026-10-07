@@ -33,13 +33,13 @@ Queue overview for all configured download managers (SABnzbd, NZBget, qBittorren
 Status of active H.265 transcoding jobs. Jobs are started via natural language command or the Command page. Each job shows progress per file, estimated size savings, and a cancel button.
 
 ### Settings (`/web/settings`)
-Configure authentication (username/password). Authentication is disabled by default — once credentials are created, all pages and API routes require login.
+Admin-only. Configure services, notifications and Plex sign-in. Login is always required; users are managed in the Admin Panel (`/web/admin`). See [authentication.md](authentication.md).
 
 ---
 
 ## API
 
-FastAPI routes are at `/api/v1/`. Interactive docs: `/docs`.
+FastAPI routes are at `/api/v1/` (Bearer token auth). Interactive docs at `/docs` are admin-only by default (`API_DOCS`).
 
 ### Full pages
 - `GET /web/` — Dashboard
