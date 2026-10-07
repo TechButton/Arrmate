@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 from pathlib import Path
 from typing import Optional
 from urllib.parse import quote_plus
@@ -2384,27 +2385,92 @@ async def plex_page(request: Request):
     )
 
 
+# Only these Plex Media Server path prefixes may be proxied by /web/plex/thumb.
+_PLEX_THUMB_PREFIXES = ("/library/", "/playlists/")
+# Conservative character set for a PMS image path + optional simple query string.
+# Deliberately excludes '@', '\\', '%', ':', '#', whitespace and control characters.
+_PLEX_THUMB_PATH_RE = re.compile(r"^/[A-Za-z0-9/_\-.]+(\?[A-Za-z0-9_\-.=&]*)?$")
+_PLEX_THUMB_MAX_BYTES = 10 * 1024 * 1024
+
+
+def _validate_plex_thumb_path(path: str) -> str | None:
+    """Return *path* if it is a safe, relative PMS image path; otherwise None."""
+    if not path or len(path) > 512:
+        return None
+    if not path.startswith(_PLEX_THUMB_PREFIXES):
+        return None
+    if "//" in path or ".." in path:
+        return None
+    if not _PLEX_THUMB_PATH_RE.match(path):
+        return None
+    return path
+
+
+def _build_plex_thumb_url(base_url: str, path: str) -> str | None:
+    """Join a validated path onto the Plex base URL; None if the origin would change."""
+    import httpx as _httpx
+
+    safe = _validate_plex_thumb_path(path)
+    if safe is None:
+        return None
+    try:
+        base = _httpx.URL(base_url)
+        target = _httpx.URL(base_url.rstrip("/") + safe)
+    except Exception:
+        return None
+    if base.scheme not in ("http", "https"):
+        return None
+    if (target.scheme, target.host, target.port) != (base.scheme, base.host, base.port):
+        return None
+    if target.userinfo:
+        return None
+    return str(target)
+
+
 @router.get("/plex/thumb", response_class=HTMLResponse)
-async def plex_thumb(path: str = Query(...)):
-    """Proxy a Plex thumbnail image (keeps token server-side)."""
+async def plex_thumb(request: Request, path: str = Query(..., max_length=512)):
+    """Proxy a Plex thumbnail image (keeps token server-side).
+
+    Only relative ``/library/...`` and ``/playlists/...`` paths on the configured
+    Plex server are allowed, and only ``image/*`` responses are passed through.
+    """
     import httpx as _httpx
     from fastapi.responses import Response as _Response
 
+    if not get_current_user(request):
+        return _Response(status_code=401)
     if not settings.plex_url or not settings.plex_token:
         return _Response(status_code=404)
-    url = f"{settings.plex_url.rstrip('/')}{path}"
+    url = _build_plex_thumb_url(settings.plex_url, path)
+    if url is None:
+        logger.warning("Rejected unsafe Plex thumb path: %r", path[:200])
+        return _Response(status_code=400)
     try:
-        async with _httpx.AsyncClient(timeout=10) as hx:
+        # follow_redirects=False: never forward the token to a redirect target.
+        async with _httpx.AsyncClient(timeout=10, follow_redirects=False) as hx:
             resp = await hx.get(
                 url,
                 headers={
                     "X-Plex-Token": settings.plex_token,
-                    "Accept": "image/jpeg,image/*",
+                    "Accept": "image/jpeg,image/png,image/webp,image/*",
                 },
             )
             if resp.status_code == 200:
-                ct = resp.headers.get("content-type", "image/jpeg")
-                return _Response(content=resp.content, media_type=ct)
+                ct = resp.headers.get("content-type", "").split(";")[0].strip().lower()
+                # SVG can carry script; only pass through raster image types.
+                if not ct.startswith("image/") or ct == "image/svg+xml":
+                    return _Response(status_code=415)
+                if len(resp.content) > _PLEX_THUMB_MAX_BYTES:
+                    return _Response(status_code=413)
+                return _Response(
+                    content=resp.content,
+                    media_type=ct,
+                    headers={
+                        "X-Content-Type-Options": "nosniff",
+                        "Content-Security-Policy": "default-src 'none'; sandbox",
+                        "Cache-Control": "private, max-age=3600",
+                    },
+                )
     except Exception:
         pass
     return _Response(status_code=404)
