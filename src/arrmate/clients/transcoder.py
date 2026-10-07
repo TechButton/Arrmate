@@ -284,15 +284,47 @@ def _transcode_sync_validated(
 ) -> tuple[bool, str]:
     """Validate file_path is within allowed_roots, then delegate to _transcode_sync.
 
-    If allowed_roots is empty, path validation is skipped for backward compatibility
-    with deployments that have not configured TRANSCODE_ALLOWED_ROOTS.
+    Fails closed: when allowed_roots is empty nothing is transcoded, because the
+    transcoder overwrites the original file in place.
     """
-    if allowed_roots:
-        resolved = Path(file_path).resolve()
-        allowed = [Path(r).resolve() for r in allowed_roots]
-        if not any(resolved.is_relative_to(root) for root in allowed):
-            return False, f"path not within allowed media directory: {file_path}"
-    return _transcode_sync(file_path, crf, preset)
+    roots = [r for r in (allowed_roots or []) if r and r.strip()]
+    if not roots:
+        return False, TRANSCODE_ROOTS_REQUIRED_MSG
+    resolved = Path(file_path).resolve()
+    allowed = [Path(r).resolve() for r in roots]
+    if not any(resolved.is_relative_to(root) for root in allowed):
+        return False, f"path not within allowed media directory: {file_path}"
+    return _transcode_sync(str(resolved), crf, preset)
+
+
+TRANSCODE_ROOTS_REQUIRED_MSG = (
+    "Transcoding is disabled until TRANSCODE_ALLOWED_ROOTS is set to your media "
+    "directories (e.g. TRANSCODE_ALLOWED_ROOTS=/movies,/tv). Transcoding replaces "
+    "original files, so it never runs on unrestricted paths."
+)
+
+
+def transcode_roots_configured() -> bool:
+    """True when TRANSCODE_ALLOWED_ROOTS lists at least one directory."""
+    return any(r and r.strip() for r in settings.transcode_allowed_roots)
+
+
+def filter_allowed_files(files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Drop files outside TRANSCODE_ALLOWED_ROOTS (empty list when unset)."""
+    roots = [Path(r).resolve() for r in settings.transcode_allowed_roots if r and r.strip()]
+    if not roots:
+        return []
+    allowed = []
+    for f in files:
+        try:
+            p = Path(f["path"]).resolve()
+        except (OSError, KeyError, TypeError, ValueError):
+            continue
+        if any(p.is_relative_to(root) for root in roots):
+            allowed.append(f)
+        else:
+            logger.warning("Skipping transcode of file outside allowed roots: %s", f.get("path"))
+    return allowed
 
 # ── Background job runner ──────────────────────────────────────────────────────
 

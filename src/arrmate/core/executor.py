@@ -11,7 +11,15 @@ from ..clients.radarr import RadarrClient
 from ..clients.readarr import ReadarrClient
 from ..clients.sonarr import SonarrClient
 from ..clients.plex import PlexClient
-from ..clients.transcoder import create_job, ffmpeg_available, run_transcode_job, scan_for_transcode
+from ..clients.transcoder import (
+    TRANSCODE_ROOTS_REQUIRED_MSG,
+    create_job,
+    ffmpeg_available,
+    filter_allowed_files,
+    run_transcode_job,
+    scan_for_transcode,
+    transcode_roots_configured,
+)
 from ..config.settings import settings
 from .models import ActionType, ExecutionResult, Intent
 
@@ -713,6 +721,9 @@ class Executor:
         Returns:
             Execution result with job ID and file count
         """
+        if not transcode_roots_configured():
+            return ExecutionResult(success=False, message=TRANSCODE_ROOTS_REQUIRED_MSG)
+
         if not ffmpeg_available():
             return ExecutionResult(
                 success=False,
@@ -729,6 +740,18 @@ class Executor:
                 success=False,
                 message=f"Failed to scan library: {exc}",
                 errors=[str(exc)],
+            )
+
+        scanned = len(files)
+        files = filter_allowed_files(files)
+
+        if scanned and not files:
+            return ExecutionResult(
+                success=False,
+                message=(
+                    f"Found {scanned} file(s) to transcode, but none are inside "
+                    "TRANSCODE_ALLOWED_ROOTS. Check the setting matches your media paths."
+                ),
             )
 
         if not files:

@@ -1,9 +1,32 @@
 """Configuration management using Pydantic Settings."""
 
-from typing import Literal, Optional
+import json
+from typing import Annotated, Any, Literal, Optional
 
-from pydantic import Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+# A list setting that can be given in an env var either as a comma-separated
+# string ("a,b") or as a JSON array ('["a","b"]').
+CsvList = Annotated[list[str], NoDecode]
+
+
+def _parse_csv_list(value: Any) -> Any:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return []
+        if text.startswith("["):
+            try:
+                parsed = json.loads(text)
+                if isinstance(parsed, list):
+                    return [str(v).strip() for v in parsed if str(v).strip()]
+            except ValueError:
+                pass
+        return [part.strip() for part in text.split(",") if part.strip()]
+    return value
 
 
 class Settings(BaseSettings):
@@ -196,7 +219,7 @@ class Settings(BaseSettings):
         default="user",
         description="Role assigned to new users who sign in via Plex for the first time",
     )
-    plex_sso_allowed_emails: list[str] = Field(
+    plex_sso_allowed_emails: CsvList = Field(
         default=[],
         description=(
             "Optional allowlist of Plex email addresses permitted to sign in. "
@@ -254,14 +277,22 @@ class Settings(BaseSettings):
         default="medium",
         description="ffmpeg encoding preset (ultrafast/fast/medium/slow/veryslow — slower = smaller file)",
     )
-    transcode_allowed_roots: list[str] = Field(
+    transcode_allowed_roots: CsvList = Field(
         default=[],
         description=(
             "Allowed root directories for H.265 transcoding (list of absolute paths). "
-            "When set, ffmpeg will only process files within these directories. "
+            "Transcoding is refused entirely until this is set; ffmpeg only processes "
+            "files inside these directories. "
             "Set via env var as a comma-separated list: TRANSCODE_ALLOWED_ROOTS=/movies,/tv"
         ),
     )
+
+    @field_validator(
+        "plex_sso_allowed_emails", "transcode_allowed_roots", mode="before"
+    )
+    @classmethod
+    def _split_csv_lists(cls, value: Any) -> Any:
+        return _parse_csv_list(value)
 
 
 # Global settings instance

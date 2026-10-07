@@ -104,8 +104,10 @@ parser: Optional[CommandParser] = None
 engine: Optional[IntentEngine] = None
 executor: Optional[Executor] = None
 
-# Destructive actions blocked for 'user' role
-_USER_BLOCKED_ACTIONS = {ActionType.REMOVE, ActionType.DELETE}
+# Actions that delete media (always require an explicit confirmation step)
+_DESTRUCTIVE_ACTIONS = {ActionType.REMOVE, ActionType.DELETE}
+# Actions the 'user' role may not run: deletes, and transcodes (which overwrite originals)
+_USER_BLOCKED_ACTIONS = _DESTRUCTIVE_ACTIONS | {ActionType.TRANSCODE}
 
 
 async def get_parser() -> CommandParser:
@@ -1472,6 +1474,30 @@ async def parse_command(request: Request, command: str = Form(...)):
         )
 
 
+def _permission_denied_result(request: Request, action: ActionType):
+    """Render the execution-result partial for an action the user's role can't run."""
+    if action == ActionType.TRANSCODE:
+        message = "Transcoding requires a power user or admin account."
+        toast = "Permission denied: cannot transcode media"
+    else:
+        message = "You don't have permission to remove or delete media. Submit a request instead."
+        toast = "Permission denied: cannot remove media"
+    return templates.TemplateResponse(
+        request,
+        "partials/execution_result.html",
+        {
+            "result": {
+                "success": False,
+                "message": message,
+                "errors": ["Insufficient permissions for this action"],
+            },
+            "show_toast": True,
+            "toast_type": "error",
+            "toast_message": toast,
+        },
+    )
+
+
 @router.post("/command/execute", response_class=HTMLResponse)
 async def execute_command(
     request: Request,
@@ -1486,6 +1512,11 @@ async def execute_command(
     """
     current_user = get_current_user(request)
     user_role = current_user.get("role", "user") if current_user else "user"
+    is_privileged = user_role in ("admin", "power_user")
+
+    # Don't even call the LLM for a transcode the role isn't allowed to run
+    if mode == "transcode" and not is_privileged:
+        return _permission_denied_result(request, ActionType.TRANSCODE)
 
     # Outer guard: catches template-rendering failures so HTMX always gets a 200 with
     # visible HTML instead of a silent 500 that leaves the result area blank.
@@ -1503,23 +1534,9 @@ async def execute_command(
             if mode == "transcode":
                 enriched.action = ActionType.TRANSCODE
 
-            # Role-based action restriction: 'user' cannot delete/remove
-            if user_role == "user" and enriched.action in _USER_BLOCKED_ACTIONS:
-                return templates.TemplateResponse(
-                    request,
-                    "partials/execution_result.html",
-                    {
-                        "result": {
-                            "success": False,
-                            "message": "You don't have permission to remove or delete media. "
-                                       "Submit a request instead.",
-                            "errors": ["Insufficient permissions for this action"],
-                        },
-                        "show_toast": True,
-                        "toast_type": "error",
-                        "toast_message": "Permission denied: cannot remove media",
-                    },
-                )
+            # Role-based action restriction: 'user' cannot delete/remove/transcode
+            if not is_privileged and enriched.action in _USER_BLOCKED_ACTIONS:
+                return _permission_denied_result(request, enriched.action)
 
             # Validate
             errors = intent_engine.validate(enriched)
@@ -1540,7 +1557,7 @@ async def execute_command(
                 )
 
             # Require explicit confirmation for destructive actions (admin/power_user only)
-            if enriched.action in _USER_BLOCKED_ACTIONS and confirmed != "true":
+            if enriched.action in _DESTRUCTIVE_ACTIONS and confirmed != "true":
                 title = enriched.title or "this item"
                 if enriched.episodes and enriched.season:
                     ep_str = ", ".join(f"E{e:02d}" for e in sorted(enriched.episodes))
@@ -2071,7 +2088,8 @@ async def transcode_page(request: Request):
     )
 
 
-@router.get("/transcode/status", response_class=HTMLResponse)
+@router.get("/transcode/status", response_class=HTMLResponse,
+            dependencies=[Depends(require_power_user)])
 async def transcode_status(request: Request):
     """HTMX partial: live job status panel (auto-refreshes while jobs are running)."""
     jobs = get_all_jobs()
@@ -2082,7 +2100,8 @@ async def transcode_status(request: Request):
     )
 
 
-@router.post("/transcode/cancel/{job_id}", response_class=HTMLResponse)
+@router.post("/transcode/cancel/{job_id}", response_class=HTMLResponse,
+             dependencies=[Depends(require_power_user)])
 async def transcode_cancel(request: Request, job_id: str):
     """Cancel a running transcode job."""
     ok = cancel_job(job_id)

@@ -109,3 +109,39 @@ def login_as(client):
         assert resp.status_code == 303, resp.text
         return resp
     return _login
+
+
+@pytest.fixture
+def fake_pipeline(monkeypatch):
+    """Replace the LLM parser and intent engine used by the web routes.
+
+    Call ``fake_pipeline(intent)``; returns the parser mock so tests can assert
+    whether (and how often) the LLM was consulted.
+    """
+    from unittest.mock import AsyncMock, MagicMock
+    from arrmate.interfaces.web import routes
+
+    def _install(intent):
+        parser = MagicMock()
+        parser.parse = AsyncMock(side_effect=lambda cmd: intent.model_copy(deep=True))
+        engine = MagicMock()
+        engine.enrich = AsyncMock(side_effect=lambda i: i)
+        engine.validate = MagicMock(return_value=[])
+        monkeypatch.setattr(routes, "get_parser", AsyncMock(return_value=parser))
+        monkeypatch.setattr(routes, "get_engine", lambda: engine)
+        return parser
+
+    return _install
+
+
+@pytest.fixture
+def fake_executor(monkeypatch):
+    """Replace the executor used by the web routes; returns the mock."""
+    from unittest.mock import AsyncMock, MagicMock
+    from arrmate.core.models import ExecutionResult
+    from arrmate.interfaces.web import routes
+
+    ex = MagicMock()
+    ex.execute = AsyncMock(return_value=ExecutionResult(success=True, message="done"))
+    monkeypatch.setattr(routes, "get_executor", lambda: ex)
+    return ex

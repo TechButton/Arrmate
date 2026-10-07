@@ -4,8 +4,8 @@ from unittest.mock import patch, MagicMock
 from pathlib import Path
 
 
-def test_allowed_roots_empty_skips_validation(tmp_path):
-    """When allowed_roots is empty, any path is accepted."""
+def test_allowed_roots_empty_fails_closed(tmp_path):
+    """When allowed_roots is empty, nothing is transcoded (fail closed)."""
     from arrmate.clients.transcoder import _transcode_sync_validated
 
     dummy_file = tmp_path / "movie.mkv"
@@ -14,8 +14,9 @@ def test_allowed_roots_empty_skips_validation(tmp_path):
     with patch("arrmate.clients.transcoder._transcode_sync", return_value=(True, "")) as mock_sync:
         success, error = _transcode_sync_validated(str(dummy_file), 28, "medium", [])
 
-    mock_sync.assert_called_once_with(str(dummy_file), 28, "medium")
-    assert success is True
+    mock_sync.assert_not_called()
+    assert success is False
+    assert "TRANSCODE_ALLOWED_ROOTS" in error
 
 
 def test_allowed_roots_blocks_path_outside_roots(tmp_path):

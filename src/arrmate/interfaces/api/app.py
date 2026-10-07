@@ -126,11 +126,11 @@ async def startup_event() -> None:
     engine = IntentEngine()
     executor = Executor()
 
-    # Warn if transcoding is possible but path restrictions aren't configured
+    # Transcoding fails closed without path restrictions — tell the operator why
     if (settings.sonarr_url or settings.radarr_url) and not settings.transcode_allowed_roots:
         logger.warning(
-            "TRANSCODE_ALLOWED_ROOTS is not set. Transcoding will accept any file path "
-            "reported by Sonarr/Radarr. Set this to limit transcoding to your media directories."
+            "TRANSCODE_ALLOWED_ROOTS is not set, so H.265 transcoding is disabled. "
+            "Set it to your media directories (e.g. /movies,/tv) to enable it."
         )
 
     # Start background download tracker (polls Sonarr/Radarr every 5 min)
@@ -256,10 +256,13 @@ async def execute_command(
                 detail={"message": "Validation failed", "errors": errors},
             )
 
-        # Block destructive actions for regular users
+        # Block destructive actions (deletes, and transcodes which overwrite
+        # originals) for anyone below power_user
         from ...core.models import ActionType
-        destructive = {ActionType.REMOVE, ActionType.DELETE}
-        if enriched_intent.action in destructive and user.get("role") == "user":
+        restricted = {ActionType.REMOVE, ActionType.DELETE, ActionType.TRANSCODE}
+        if enriched_intent.action in restricted and user.get("role") not in (
+            "admin", "power_user"
+        ):
             raise HTTPException(
                 status_code=403,
                 detail="Your role does not allow destructive commands",
