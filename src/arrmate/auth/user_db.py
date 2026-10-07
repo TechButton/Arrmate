@@ -383,6 +383,7 @@ def verify_user(username: str, password: str) -> dict | None:
     Plex SSO users (auth_provider='plex') have no local password and will
     always return None here — they must log in via the Plex SSO flow.
     """
+    _ensure_db()
     user = get_user_by_username(username)
     if not user or not user.get("enabled"):
         return None

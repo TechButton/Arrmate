@@ -287,8 +287,19 @@ class Settings(BaseSettings):
         ),
     )
 
+    # Reverse proxies whose X-Forwarded-For header is trusted (login rate limiting)
+    trusted_proxies: CsvList = Field(
+        default=[],
+        description=(
+            "IP addresses or CIDR ranges of reverse proxies in front of Arrmate whose "
+            "X-Forwarded-For header may be trusted (e.g. TRUSTED_PROXIES=172.18.0.0/16). "
+            "Empty = always use the TCP peer address."
+        ),
+    )
+
     @field_validator(
-        "plex_sso_allowed_emails", "transcode_allowed_roots", mode="before"
+        "plex_sso_allowed_emails", "transcode_allowed_roots", "trusted_proxies",
+        mode="before",
     )
     @classmethod
     def _split_csv_lists(cls, value: Any) -> Any:

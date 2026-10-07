@@ -33,7 +33,7 @@ from ...auth.plex_sso import (
     set_plex_state_cookie,
     validate_pin,
 )
-from ...auth.rate_limit import login_limiter
+from ...auth.rate_limit import get_client_ip, login_limiter, login_user_limiter, username_key
 from ...auth.session import (
     clear_session_cookie,
     create_session_token,
@@ -201,13 +201,15 @@ async def login_submit(
     next: str = Form(default="/web/"),
 ):
     """Process login form submission."""
-    allowed, retry_after = await login_limiter.check(login_limiter._get_client_ip(request))
-    if not allowed:
-        from fastapi.responses import Response as _Response
+    from fastapi.responses import Response as _Response
+
+    allowed, retry_after = await login_limiter.check(get_client_ip(request))
+    user_blocked, user_retry = await login_user_limiter.is_blocked(username_key(username))
+    if not allowed or user_blocked:
         return _Response(
             content="Too many login attempts. Please try again later.",
             status_code=429,
-            headers={"Retry-After": str(retry_after)},
+            headers={"Retry-After": str(max(retry_after, user_retry))},
         )
 
     # Try new multi-user DB first
@@ -222,7 +224,11 @@ async def login_submit(
         legacy_username = auth_manager.get_username() or username
         user = {"user_id": "legacy", "username": legacy_username, "role": "admin"}
 
+    if not user:
+        await login_user_limiter.hit(username_key(username))
+
     if user:
+        await login_user_limiter.reset(username_key(username))
         uid = user.get("user_id") or user.get("id", "")
         token = create_session_token(
             uid,
@@ -273,7 +279,7 @@ async def plex_sso_start(
         return RedirectResponse(url="/web/login", status_code=303)
 
     # Apply the shared login rate limiter so Plex start counts against the same quota
-    allowed, retry_after = await login_limiter.check(login_limiter._get_client_ip(request))
+    allowed, retry_after = await login_limiter.check(get_client_ip(request))
     if not allowed:
         return templates.TemplateResponse(
             request,

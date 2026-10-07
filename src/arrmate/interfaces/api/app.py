@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from ...auth.dependencies import AuthRedirectException, get_api_user
 from ...auth import user_db
-from ...auth.rate_limit import login_limiter
+from ...auth.rate_limit import get_client_ip, login_limiter, login_user_limiter, username_key
 from ...clients.discovery import discover_services
 from ...config.service_config import apply_saved_config
 from ...config.settings import settings
@@ -167,18 +167,20 @@ async def login_for_token(req: TokenLoginRequest, request: Request) -> TokenLogi
     The token is shown **only once** in the response — store it securely.
     Subsequent requests must include `Authorization: Bearer <token>`.
     """
-    allowed, retry_after = await login_limiter.check(login_limiter._get_client_ip(request))
-    if not allowed:
-        from fastapi.responses import Response as _Response
+    allowed, retry_after = await login_limiter.check(get_client_ip(request))
+    user_blocked, user_retry = await login_user_limiter.is_blocked(username_key(req.username))
+    if not allowed or user_blocked:
         raise HTTPException(
             status_code=429,
             detail="Too many login attempts. Please try again later.",
-            headers={"Retry-After": str(retry_after)},
+            headers={"Retry-After": str(max(retry_after, user_retry))},
         )
 
     db_user = user_db.verify_user(req.username, req.password)
     if not db_user:
+        await login_user_limiter.hit(username_key(req.username))
         raise HTTPException(status_code=401, detail="Invalid username or password")
+    await login_user_limiter.reset(username_key(req.username))
     if not db_user.get("enabled"):
         raise HTTPException(status_code=403, detail="Account is disabled")
     if db_user.get("must_change_password"):
