@@ -96,7 +96,8 @@ def test_token_endpoint_issues_expiring_token_after_password_change(client):
     body = resp.json()
     assert body["expires_at"], "API tokens must expire by default"
     exp = datetime.fromisoformat(body["expires_at"])
-    assert exp - datetime.now(timezone.utc) <= timedelta(days=settings.api_token_default_expiry_days)
+    max_life = timedelta(days=settings.api_token_default_expiry_days)
+    assert exp - datetime.now(timezone.utc) <= max_life
     assert pw != "a-brand-new-password"
 
 

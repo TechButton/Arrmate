@@ -52,7 +52,9 @@ def test_api_user_role_cannot_transcode(app, client):
         "user_id": "u", "username": "u", "role": "user", "token_id": "t"
     }
     parser = MagicMock(parse=AsyncMock(return_value=TRANSCODE))
-    engine = MagicMock(enrich=AsyncMock(return_value=TRANSCODE), validate=MagicMock(return_value=[]))
+    engine = MagicMock(
+        enrich=AsyncMock(return_value=TRANSCODE), validate=MagicMock(return_value=[])
+    )
     executor = MagicMock(execute=AsyncMock())
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(api_mod, "parser", parser)

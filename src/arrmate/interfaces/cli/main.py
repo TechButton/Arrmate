@@ -204,7 +204,8 @@ def reset_admin_password(
     """Set a new random password for a local account (must be changed at next login).
 
     Also signs the account out everywhere and revokes its API tokens.
-    In Docker run it as the app user: docker exec -u arrmate <container> arrmate reset-admin-password
+    In Docker run it as the app user:
+    docker exec -u arrmate <container> arrmate reset-admin-password
     """
     from ...auth import user_db
 

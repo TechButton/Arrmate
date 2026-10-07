@@ -1634,7 +1634,10 @@ async def execute_command(
             elif "failed to parse" in raw.lower():
                 friendly = "The AI had trouble understanding that request. Try rephrasing it."
             else:
-                friendly = "Something went wrong while running that command. The details were written to the server log."
+                friendly = (
+                    "Something went wrong while running that command. "
+                    "The details were written to the server log."
+                )
 
             return templates.TemplateResponse(
                 request,
@@ -3667,7 +3670,9 @@ async def downloads_status(request: Request):
                 "status": session, "queue": torrents,
             })
         except Exception as e:
-            managers.append({"name": "Transmission", "type": "transmission", "error": safe_error(e)})
+            managers.append(
+                {"name": "Transmission", "type": "transmission", "error": safe_error(e)}
+            )
         finally:
             await client.close()
 
