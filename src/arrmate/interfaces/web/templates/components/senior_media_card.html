@@ -1,0 +1,124 @@
+{# Reusable large-print TV & Movie card for Search & Browse #}
+{% set is_tv = item.media_type == 'tv' %}
+{% set can_request = (sonarr_ok if is_tv else radarr_ok) %}
+
+<article class="poster-card">
+    <!-- Poster (click to open More Info modal) -->
+    <button type="button"
+            hx-get="/web/find/details"
+            hx-vals='{{ {"title": item.title, "media_type": item.media_type, "tmdb_id": item.tmdb_id or "", "tvdb_id": item.tvdb_id or "", "year": item.year or "", "poster": item.poster or "", "overview": (item.overview or "")[:600], "rating": item.rating or ""} | tojson }}'
+            hx-target="#media-modal-root"
+            hx-swap="innerHTML"
+            aria-label="Read more about {{ item.title }}"
+            class="relative aspect-[2/3] w-full overflow-hidden text-left cursor-pointer border-0 p-0 block"
+            style="background-color: var(--bg-subtle);">
+        {% if item.poster %}
+        <img src="{{ item.poster }}"
+             alt="{{ item.title }} poster"
+             loading="lazy"
+             class="w-full h-full object-cover"
+             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'">
+        <div class="hidden absolute inset-0 flex-col items-center justify-center p-4 text-center"
+             style="background-color: var(--bg-subtle); color: var(--text-muted);">
+            <span class="text-5xl mb-2" aria-hidden="true">{% if is_tv %}📺{% else %}🎬{% endif %}</span>
+            <span class="font-bold text-base line-clamp-3">{{ item.title }}</span>
+        </div>
+        {% else %}
+        <div class="absolute inset-0 flex flex-col items-center justify-center p-4 text-center"
+             style="background-color: var(--bg-subtle); color: var(--text-muted);">
+            <span class="text-5xl mb-2" aria-hidden="true">{% if is_tv %}📺{% else %}🎬{% endif %}</span>
+            <span class="font-bold text-base line-clamp-3">{{ item.title }}</span>
+        </div>
+        {% endif %}
+
+        <!-- Media Type Pill (top-left) -->
+        <span class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg text-xs shadow-sm {% if is_tv %}pill-tv{% else %}pill-movie{% endif %}">
+            {% if is_tv %}📺 TV Show{% else %}🎬 Movie{% endif %}
+        </span>
+
+        <!-- Star Rating (top-right) -->
+        {% if item.rating %}
+        <span class="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-black/80 text-yellow-300 shadow-sm">
+            ★ {{ item.rating }}
+        </span>
+        {% endif %}
+
+        <!-- Ready / Requested Overlay Ribbon (bottom of poster) -->
+        {% if item.ready_to_watch %}
+        <div class="absolute bottom-0 inset-x-0 px-3 py-1.5 text-center text-sm font-bold"
+             style="background-color: var(--success-solid); color: #FFFFFF;">
+            ✓ Ready to Watch on TV
+        </div>
+        {% elif item.already_requested %}
+        <div class="absolute bottom-0 inset-x-0 px-3 py-1.5 text-center text-sm font-bold"
+             style="background-color: var(--warning-solid); color: #FFFFFF;">
+            ⏳ Already Requested
+        </div>
+        {% endif %}
+    </button>
+
+    <!-- Card Body -->
+    <div class="p-4 flex-1 flex flex-col gap-2.5">
+        <div>
+            <h3 class="text-lg font-bold leading-snug line-clamp-2" style="color: var(--text-primary);">
+                {{ item.title }}
+            </h3>
+            {% if item.year or item.network %}
+            <p class="text-sm font-bold mt-0.5" style="color: var(--text-muted);">
+                {% if item.year %}{{ item.year }}{% endif %}
+                {% if item.year and item.network %} · {% endif %}
+                {% if item.network %}{{ item.network }}{% endif %}
+            </p>
+            {% endif %}
+        </div>
+
+        {% if item.overview %}
+        <p class="text-sm leading-relaxed line-clamp-3 flex-1" style="color: var(--text-secondary);">
+            {{ item.overview }}
+        </p>
+        {% else %}
+        <div class="flex-1"></div>
+        {% endif %}
+
+        <!-- Clear Action Buttons -->
+        <div class="pt-2 space-y-2 mt-auto">
+            {% if item.ready_to_watch %}
+            <div class="btn-success w-full text-center">
+                ✓ Already Ready to Watch
+            </div>
+            {% elif item.already_requested %}
+            <a href="/web/requests" class="btn-warning w-full text-center">
+                ⏳ Requested — See Progress →
+            </a>
+            {% elif can_request %}
+            <button type="button"
+                    hx-post="/web/request-media"
+                    hx-vals='{{ {"title": item.title, "media_type": item.media_type, "tmdb_id": item.tmdb_id or "", "tvdb_id": item.tvdb_id or "", "poster_url": item.poster or "", "year": item.year or ""} | tojson }}'
+                    hx-target="this"
+                    hx-swap="outerHTML"
+                    hx-disabled-elt="this"
+                    class="btn-primary w-full">
+                <span class="htmx-indicator items-center gap-2">
+                    <span class="spinner-ring" style="border-top-color: #fff; border-color: rgba(255,255,255,0.35); width: 1.1rem; height: 1.1rem;"></span>
+                </span>
+                <span>+ Request This {% if is_tv %}TV Show{% else %}Movie{% endif %}</span>
+            </button>
+            {% else %}
+            <div class="w-full py-2.5 px-3 rounded-xl text-center text-sm font-bold border-2"
+                 style="background-color: var(--bg-subtle); border-color: var(--border-subtle); color: var(--text-muted);">
+                Not connected yet
+            </div>
+            {% endif %}
+
+            <button type="button"
+                    hx-get="/web/find/details"
+                    hx-vals='{{ {"title": item.title, "media_type": item.media_type, "tmdb_id": item.tmdb_id or "", "tvdb_id": item.tvdb_id or "", "year": item.year or "", "poster": item.poster or "", "overview": (item.overview or "")[:600], "rating": item.rating or ""} | tojson }}'
+                    hx-target="#media-modal-root"
+                    hx-swap="innerHTML"
+                    class="btn-secondary w-full text-sm"
+                    style="min-height: 44px; padding: 0.45rem 0.9rem;">
+                📖 More Info
+            </button>
+        </div>
+    </div>
+</article>

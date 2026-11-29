@@ -1,0 +1,40 @@
+{% if error %}
+<div class="surface-card text-center py-8" style="border-color: var(--warning-border); background-color: var(--warning-bg); color: var(--warning-text);">
+    <p class="text-lg font-bold mb-1">{{ error }}</p>
+</div>
+
+{% elif not tmdb_ok %}
+<div class="surface-card text-center py-10 px-6">
+    <p class="text-5xl mb-3" aria-hidden="true">🎬</p>
+    <h3 class="text-2xl font-bold mb-2" style="color: var(--text-primary);">
+        Type Any Movie or TV Show Above to Get Started
+    </h3>
+    <p class="text-base max-w-xl mx-auto" style="color: var(--text-secondary);">
+        Use the big search box at the top of the page — or tap the microphone button to speak the name out loud!
+    </p>
+    {% if current_user and current_user.role == 'admin' %}
+    <p class="text-sm mt-4" style="color: var(--text-muted);">
+        Admin tip: Add a free TMDB API key in <a href="/web/settings" class="underline font-bold" style="color: var(--accent);">Settings</a> to enable Popular Movies &amp; TV Show browsing here.
+    </p>
+    {% endif %}
+</div>
+
+{% elif not items %}
+<div class="surface-card text-center py-10">
+    <p class="text-4xl mb-3" aria-hidden="true">📺</p>
+    <p class="text-xl font-bold" style="color: var(--text-primary);">No suggestions in this list right now</p>
+    <p class="text-base mt-1" style="color: var(--text-muted);">Try another category above or search directly for a title.</p>
+</div>
+
+{% else %}
+<div class="flex items-center justify-between gap-2 mb-4">
+    <h2 class="text-2xl font-bold" style="color: var(--text-primary);">{{ heading }}</h2>
+    <span class="text-sm font-bold" style="color: var(--text-muted);">{{ items | length }} titles</span>
+</div>
+
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+    {% for item in items %}
+        {% include "components/senior_media_card.html" %}
+    {% endfor %}
+</div>
+{% endif %}

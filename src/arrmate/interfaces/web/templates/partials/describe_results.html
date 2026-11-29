@@ -1,0 +1,40 @@
+{% if error %}
+<div class="p-4 rounded-xl border-2 text-base font-bold"
+     style="background-color: var(--warning-bg); border-color: var(--warning-border); color: var(--warning-text);">
+    {{ error }}
+</div>
+{% elif suggestions %}
+<div class="space-y-3">
+    <p class="text-base font-bold" style="color: var(--text-primary);">
+        Could it be one of these? Tap the one you're thinking of:
+    </p>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {% for s in suggestions %}
+        <div class="p-4 rounded-xl border-2 flex flex-col justify-between gap-3"
+             style="background-color: var(--bg-surface); border-color: var(--border-strong);">
+            <div>
+                <div class="flex flex-wrap items-center gap-2 mb-1">
+                    <span class="px-2 py-0.5 rounded-lg text-xs {% if s.media_type == 'tv' %}pill-tv{% else %}pill-movie{% endif %}">
+                        {% if s.media_type == 'tv' %}📺 TV Show{% else %}🎬 Movie{% endif %}
+                    </span>
+                    {% if s.year %}
+                    <span class="text-sm font-bold" style="color: var(--text-muted);">{{ s.year }}</span>
+                    {% endif %}
+                </div>
+                <h4 class="text-lg font-bold" style="color: var(--text-primary);">{{ s.title }}</h4>
+                {% if s.reason %}
+                <p class="text-sm mt-1 leading-relaxed" style="color: var(--text-secondary);">{{ s.reason }}</p>
+                {% endif %}
+            </div>
+            <button type="button"
+                    data-title="{{ s.title }}"
+                    data-type="{{ s.media_type }}"
+                    onclick="window.pickDescribedTitle && window.pickDescribedTitle(this.dataset.title, this.dataset.type)"
+                    class="btn-primary w-full text-base">
+                🔍 Look Up "{{ s.title }}"
+            </button>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}

@@ -1,0 +1,133 @@
+{% set is_tv = item.media_type == 'tv' %}
+{% set can_request = (sonarr_ok if is_tv else radarr_ok) %}
+
+<div class="modal-backdrop"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="modal-media-title"
+     onclick="if (event.target === this) window.arrmateUI.closeModal()">
+    <div class="modal-panel p-5 sm:p-7">
+        <!-- Top Bar -->
+        <div class="flex items-start justify-between gap-4 pb-4 mb-5 border-b-2"
+             style="border-color: var(--border-subtle);">
+            <div>
+                <div class="flex flex-wrap items-center gap-2 mb-1.5">
+                    <span class="px-2.5 py-1 rounded-lg text-sm {% if is_tv %}pill-tv{% else %}pill-movie{% endif %}">
+                        {% if is_tv %}📺 TV Show{% else %}🎬 Movie{% endif %}
+                    </span>
+                    {% if item.year %}
+                    <span class="text-base font-bold" style="color: var(--text-muted);">{{ item.year }}</span>
+                    {% endif %}
+                    {% if item.runtime_label %}
+                    <span class="text-base font-bold" style="color: var(--text-muted);">· {{ item.runtime_label }}</span>
+                    {% endif %}
+                    {% if item.rating %}
+                    <span class="px-2.5 py-0.5 rounded-lg text-sm font-bold badge-progress">
+                        ★ {{ item.rating }} / 10
+                    </span>
+                    {% endif %}
+                </div>
+                <h2 id="modal-media-title" class="text-2xl sm:text-3xl font-bold leading-tight"
+                    style="color: var(--text-primary);">
+                    {{ item.title }}
+                </h2>
+                {% if item.tagline %}
+                <p class="text-base italic mt-1" style="color: var(--text-muted);">"{{ item.tagline }}"</p>
+                {% endif %}
+            </div>
+
+            <button type="button"
+                    onclick="window.arrmateUI.closeModal()"
+                    aria-label="Close details"
+                    class="btn-secondary flex-shrink-0"
+                    style="min-height: 46px; padding: 0.5rem 1rem;">
+                ✕ Close
+            </button>
+        </div>
+
+        <!-- Body: Poster + Readable Details -->
+        <div class="flex flex-col sm:flex-row gap-6">
+            {% if item.poster %}
+            <div class="w-40 sm:w-48 mx-auto sm:mx-0 flex-shrink-0">
+                <img src="{{ item.poster }}"
+                     alt="{{ item.title }} poster"
+                     class="w-full rounded-xl border-2 shadow-md"
+                     style="border-color: var(--border-subtle);">
+            </div>
+            {% endif %}
+
+            <div class="flex-1 space-y-4">
+                {% if item.genres %}
+                <div class="flex flex-wrap gap-2">
+                    {% for g in item.genres %}
+                    <span class="px-3 py-1 rounded-full text-sm font-bold border"
+                          style="background-color: var(--bg-subtle); border-color: var(--border-subtle); color: var(--text-secondary);">
+                        {{ g }}
+                    </span>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                {% if item.overview %}
+                <div>
+                    <h3 class="text-sm font-bold uppercase tracking-wider mb-1" style="color: var(--text-muted);">
+                        About This {% if is_tv %}Show{% else %}Movie{% endif %}
+                    </h3>
+                    <p class="text-base sm:text-lg leading-relaxed" style="color: var(--text-primary);">
+                        {{ item.overview }}
+                    </p>
+                </div>
+                {% endif %}
+
+                {% if item.cast %}
+                <div>
+                    <h3 class="text-sm font-bold uppercase tracking-wider mb-1" style="color: var(--text-muted);">
+                        Starring
+                    </h3>
+                    <p class="text-base font-bold" style="color: var(--text-secondary);">
+                        {{ item.cast | join(', ') }}
+                    </p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Bottom Action Bar -->
+        <div class="mt-6 pt-5 border-t-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3"
+             style="border-color: var(--border-subtle);">
+            <div class="flex-1">
+                {% if item.ready_to_watch %}
+                <div class="btn-success w-full">
+                    ✓ Already Ready to Watch on Your TV!
+                </div>
+                {% elif item.already_requested %}
+                <a href="/web/requests" class="btn-warning w-full">
+                    ⏳ Already Requested — See Progress →
+                </a>
+                {% elif can_request %}
+                <button type="button"
+                        hx-post="/web/request-media"
+                        hx-vals='{{ {"title": item.title, "media_type": item.media_type, "tmdb_id": item.tmdb_id or "", "tvdb_id": item.tvdb_id or "", "poster_url": item.poster or "", "year": item.year or ""} | tojson }}'
+                        hx-target="this"
+                        hx-swap="outerHTML"
+                        hx-disabled-elt="this"
+                        class="btn-primary w-full text-lg"
+                        style="min-height: 56px;">
+                    + Yes, Request This {% if is_tv %}TV Show{% else %}Movie{% endif %}
+                </button>
+                {% else %}
+                <div class="btn-secondary w-full cursor-default">
+                    Downloads not connected yet
+                </div>
+                {% endif %}
+            </div>
+
+            <button type="button"
+                    onclick="window.arrmateUI.closeModal()"
+                    class="btn-secondary sm:w-auto"
+                    style="min-height: 56px;">
+                Go Back
+            </button>
+        </div>
+    </div>
+</div>

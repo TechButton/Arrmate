@@ -111,7 +111,7 @@ def _fire_queued_notification(req: dict, title: str, settings_obj) -> None:
     if not mark_request_queued(req["id"]):
         return  # Another process already marked it
 
-    message = f"⬇️ '{title}' has started downloading."
+    message = f"⬇️ Good news! '{title}' is downloading now."
     notif_title = "Download Started"
 
     create_notification(req["requested_by"], message, type="info", request_id=req["id"])
@@ -134,8 +134,8 @@ def _fire_imported_notification(req: dict, title: str, settings_obj) -> None:
     if not mark_request_imported(req["id"]):
         return  # Another process already marked it
 
-    message = f"🎉 '{title}' is now available in your library!"
-    notif_title = "Media Ready"
+    message = f"🎉 '{title}' is ready to watch on your TV!"
+    notif_title = "Ready to Watch"
 
     create_notification(req["requested_by"], message, type="success", request_id=req["id"])
 

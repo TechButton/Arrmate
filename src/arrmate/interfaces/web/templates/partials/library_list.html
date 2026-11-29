@@ -1,155 +1,205 @@
+{% set is_manager = current_user and current_user.role in ('admin', 'power_user') %}
+
 {% if not items %}
-<div class="col-span-full p-12 text-center">
-    <span class="text-6xl mb-4 block opacity-60">📭</span>
-    <p class="text-xl text-gray-400 mb-2">No items found</p>
-    <p class="text-sm text-gray-500">
-        {% if media_type == 'tv' %}No TV shows yet. Add some using Command or Search.
-        {% else %}No movies yet. Add some using Command or Search.{% endif %}
+<div class="surface-card text-center py-12 px-6">
+    <p class="text-5xl mb-3" aria-hidden="true">{% if media_type == 'tv' %}📺{% else %}🎬{% endif %}</p>
+    {% if query %}
+    <h2 class="text-2xl font-bold mb-2" style="color: var(--text-primary);">
+        "{{ query }}" isn't on your TV yet
+    </h2>
+    <p class="text-base mb-5 max-w-lg mx-auto" style="color: var(--text-secondary);">
+        Want us to get it for you? Head to Find Movies &amp; TV and tap Request!
     </p>
-    <a href="/web/search" class="btn-primary mt-4 inline-block">Search &amp; Add &rarr;</a>
+    <a href="/web/" class="btn-primary">🔍 Request "{{ query }}" →</a>
+    {% else %}
+    <h2 class="text-2xl font-bold mb-2" style="color: var(--text-primary);">
+        No {% if media_type == 'tv' %}TV shows{% else %}movies{% endif %} in your library yet
+    </h2>
+    <p class="text-base mb-5 max-w-lg mx-auto" style="color: var(--text-secondary);">
+        Use Find Movies &amp; TV to request your favorites and they'll appear here!
+    </p>
+    <a href="/web/" class="btn-primary">🔍 Find Movies &amp; TV →</a>
+    {% endif %}
 </div>
 {% else %}
-<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-{% for item in items %}
-<div class="group relative rounded-xl overflow-hidden bg-gray-800 border border-gray-700 hover:border-primary-500/60 transition-all duration-200 flex flex-col"
-     x-data="{ open: false }">
 
+{% if page == 1 and total_count is defined %}
+<p class="text-base font-bold mb-4" style="color: var(--text-muted);">
+    Showing {{ total_count }} {% if media_type == 'tv' %}TV show{{ 's' if total_count != 1 else '' }}{% else %}movie{{ 's' if total_count != 1 else '' }}{% endif %}
+    {% if query %}matching "{{ query }}"{% endif %}
+</p>
+{% endif %}
+
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+{% for item in items %}
+<article class="poster-card relative" x-data="{ manageOpen: false, confirmDelete: false }">
     <!-- Poster -->
-    <div class="relative aspect-[2/3] bg-gray-700 flex-shrink-0">
+    <div class="relative aspect-[2/3] w-full overflow-hidden flex-shrink-0"
+         style="background-color: var(--bg-subtle);">
         {% if item.poster_url %}
         <img src="{{ item.poster_url }}"
-             alt="{{ item.title }}"
+             alt="{{ item.title }} poster"
              loading="lazy"
              class="w-full h-full object-cover"
              onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'">
-        <div class="hidden w-full h-full items-center justify-center text-5xl">
-            {% if item.media_type == 'tv' %}📺{% else %}🎬{% endif %}
+        <div class="hidden absolute inset-0 flex-col items-center justify-center p-4 text-center"
+             style="background-color: var(--bg-subtle); color: var(--text-muted);">
+            <span class="text-5xl mb-2" aria-hidden="true">{% if item.media_type == 'tv' %}📺{% else %}🎬{% endif %}</span>
+            <span class="font-bold text-base">{{ item.title }}</span>
         </div>
         {% else %}
-        <div class="w-full h-full flex items-center justify-center text-5xl opacity-40">
-            {% if item.media_type == 'tv' %}📺{% else %}🎬{% endif %}
+        <div class="absolute inset-0 flex flex-col items-center justify-center p-4 text-center"
+             style="background-color: var(--bg-subtle); color: var(--text-muted);">
+            <span class="text-5xl mb-2" aria-hidden="true">{% if item.media_type == 'tv' %}📺{% else %}🎬{% endif %}</span>
+            <span class="font-bold text-base">{{ item.title }}</span>
         </div>
         {% endif %}
 
-        <!-- Monitoring badge -->
-        <div class="absolute top-1.5 right-1.5">
-            <span class="px-1.5 py-0.5 text-xs rounded font-medium
-                {% if item.monitored %}bg-primary-600/90 text-white{% else %}bg-gray-600/90 text-gray-300{% endif %}">
-                {% if item.monitored %}●{% else %}○{% endif %}
-            </span>
-        </div>
-
-        <!-- Has file / missing badge -->
-        {% if item.media_type == 'movie' and not item.has_file %}
-        <div class="absolute top-1.5 left-1.5">
-            <span class="px-1.5 py-0.5 text-xs rounded bg-yellow-700/90 text-yellow-200 font-medium">Missing</span>
-        </div>
+        {% if item.rating %}
+        <span class="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-black/80 text-yellow-300">
+            ★ {{ "%.1f" | format(item.rating | float) }}
+        </span>
         {% endif %}
 
-        <!-- Hover overlay with actions -->
-        <div class="absolute inset-0 bg-gray-900/80 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-2 p-2">
-            <!-- Upgrade -->
-            <button hx-post="/web/library/upgrade"
-                    hx-vals='{"item_id": {{ item.id | tojson }}, "media_type": {{ item.media_type | tojson }}, "title": {{ item.title | tojson }}}'
-                    hx-target="#toast-container"
-                    hx-swap="beforeend"
-                    class="w-full py-1.5 px-2 text-xs bg-primary-700/90 hover:bg-primary-600 text-white rounded-lg transition-colors"
-                    title="Search for upgrade">
-                🔍 Upgrade
-            </button>
-
-            <!-- Monitor toggle -->
-            <button hx-post="/web/library/monitor"
-                    hx-vals='{"item_id": {{ item.id | tojson }}, "media_type": {{ item.media_type | tojson }}, "monitored": "{{ not item.monitored | lower }}"}'
-                    hx-target="#toast-container"
-                    hx-swap="beforeend"
-                    hx-on::after-request="this.closest('[x-data]').dispatchEvent(new Event('monitor-toggled'))"
-                    class="w-full py-1.5 px-2 text-xs rounded-lg transition-colors
-                        {% if item.monitored %}bg-gray-600/90 hover:bg-yellow-700/90 text-gray-200{% else %}bg-gray-600/90 hover:bg-primary-700/90 text-gray-200{% endif %}"
-                    title="{{ 'Unmonitor' if item.monitored else 'Monitor' }}">
-                {% if item.monitored %}○ Unmonitor{% else %}● Monitor{% endif %}
-            </button>
-
-            {% if item.media_type == 'tv' %}
-            <!-- More seasons: monitor all + search -->
-            <button hx-post="/web/library/moreseasons"
-                    hx-vals='{"item_id": {{ item.id | tojson }}, "title": {{ item.title | tojson }}}'
-                    hx-target="#toast-container"
-                    hx-swap="beforeend"
-                    class="w-full py-1.5 px-2 text-xs bg-green-800/90 hover:bg-green-700 text-white rounded-lg transition-colors"
-                    title="Monitor all seasons and search for new episodes">
-                + More Seasons
-            </button>
-            {% endif %}
-
-            <!-- Remove (power_user/admin only) -->
-            {% if current_user and current_user.role in ('admin', 'power_user') %}
-            <button @click="open = true"
-                    class="w-full py-1.5 px-2 text-xs bg-red-900/80 hover:bg-red-800 text-red-200 rounded-lg transition-colors">
-                🗑 Remove
-            </button>
-            {% endif %}
+        <!-- Plain-English Readiness Ribbon -->
+        {% if item.has_file %}
+        <div class="absolute bottom-0 inset-x-0 px-3 py-1.5 text-center text-sm font-bold"
+             style="background-color: var(--success-solid); color: #FFFFFF;">
+            ✓ Ready to Watch
         </div>
+        {% else %}
+        <div class="absolute bottom-0 inset-x-0 px-3 py-1.5 text-center text-sm font-bold"
+             style="background-color: var(--warning-solid); color: #FFFFFF;">
+            ⏳ Coming Soon
+        </div>
+        {% endif %}
     </div>
 
-    <!-- Info -->
-    <div class="p-2 flex-1 flex flex-col gap-0.5">
-        <p class="text-xs font-medium text-white leading-tight line-clamp-2" title="{{ item.title }}">
+    <!-- Clear Info -->
+    <div class="p-4 flex-1 flex flex-col gap-1.5">
+        <h3 class="text-lg font-bold leading-snug line-clamp-2" style="color: var(--text-primary);">
             {{ item.title }}
+        </h3>
+
+        <p class="text-sm font-bold" style="color: var(--text-muted);">
+            {% if item.year %}{{ item.year }}{% endif %}
+            {% if item.media_type == 'tv' %}
+                {% if item.year and item.season_count %} · {% endif %}
+                {% if item.season_count %}{{ item.season_count }} Season{{ 's' if item.season_count != 1 else '' }}{% endif %}
+            {% endif %}
         </p>
-        <div class="flex items-center gap-1 flex-wrap mt-0.5">
-            {% if item.year %}
-            <span class="text-xs text-gray-500">{{ item.year }}</span>
-            {% endif %}
-            {% if item.rating %}
-            <span class="text-xs text-yellow-400">★ {{ "%.1f" | format(item.rating | float) }}</span>
-            {% endif %}
-        </div>
-        {% if item.media_type == 'tv' %}
-        <div class="text-xs text-gray-500">
-            {% if item.season_count %}{{ item.season_count }}S{% endif %}
-            {% if item.episode_count %} · {{ item.episode_count }} eps{% endif %}
-        </div>
+
+        {% if item.media_type == 'tv' and item.episode_file_count is defined and item.episode_file_count > 0 %}
+        <p class="text-sm font-bold" style="color: var(--success-text);">
+            {{ item.episode_file_count }} episode{{ 's' if item.episode_file_count != 1 else '' }} ready to watch
+        </p>
         {% endif %}
-        {% if item.size %}
-        <div class="text-xs text-gray-600">{{ item.size }}</div>
+
+        <!-- Explicit Admin/Power-User Manage Button (no accidental hover traps!) -->
+        {% if is_manager %}
+        <div class="mt-auto pt-2">
+            <button type="button"
+                    @click="manageOpen = !manageOpen"
+                    class="btn-secondary w-full text-sm"
+                    style="min-height: 40px; padding: 0.35rem 0.75rem;">
+                ⚙️ Manage
+            </button>
+        </div>
         {% endif %}
     </div>
 
-    <!-- Remove confirmation modal (power_user/admin only) -->
-    {% if current_user and current_user.role in ('admin', 'power_user') %}
-    <div x-show="open"
-         x-cloak
-         class="absolute inset-0 bg-gray-900/95 flex flex-col items-center justify-center p-3 rounded-xl z-10">
-        <p class="text-xs text-white text-center mb-3">Remove <strong>{{ item.title }}</strong> and delete all files?</p>
-        <div class="flex gap-2 w-full">
-            <button @click="open = false"
-                    class="flex-1 py-1.5 text-xs bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg">
-                Cancel
-            </button>
-            <button hx-post="/web/library/remove"
-                    hx-vals='{"item_id": {{ item.id | tojson }}, "media_type": {{ item.media_type | tojson }}, "title": {{ item.title | tojson }}}'
-                    hx-target="#toast-container"
-                    hx-swap="beforeend"
-                    @click="open = false"
-                    class="flex-1 py-1.5 text-xs bg-red-700 hover:bg-red-600 text-white rounded-lg">
-                Delete
-            </button>
+    <!-- Admin/Power-User Manage Drawer -->
+    {% if is_manager %}
+    <div x-show="manageOpen" x-cloak
+         class="absolute inset-0 p-4 flex flex-col justify-center gap-2.5 z-10"
+         style="background-color: var(--bg-surface);">
+        <p class="text-base font-bold text-center line-clamp-2 mb-1" style="color: var(--text-primary);">
+            Manage: {{ item.title }}
+        </p>
+
+        <button type="button"
+                hx-post="/web/library/upgrade"
+                hx-vals='{{ {"item_id": item.id, "media_type": item.media_type, "title": item.title} | tojson }}'
+                hx-target="#toast-container"
+                hx-swap="beforeend"
+                @click="manageOpen = false"
+                class="btn-primary w-full text-sm" style="min-height: 42px;">
+            🔍 Search for Better Quality
+        </button>
+
+        <button type="button"
+                hx-post="/web/library/monitor"
+                hx-vals='{{ {"item_id": item.id, "media_type": item.media_type, "monitored": ("false" if item.monitored else "true")} | tojson }}'
+                hx-target="#toast-container"
+                hx-swap="beforeend"
+                @click="manageOpen = false"
+                class="btn-secondary w-full text-sm" style="min-height: 42px;">
+            {% if item.monitored %}○ Stop Monitoring{% else %}● Start Monitoring{% endif %}
+        </button>
+
+        {% if item.media_type == 'tv' %}
+        <button type="button"
+                hx-post="/web/library/moreseasons"
+                hx-vals='{{ {"item_id": item.id, "title": item.title} | tojson }}'
+                hx-target="#toast-container"
+                hx-swap="beforeend"
+                @click="manageOpen = false"
+                class="btn-success w-full text-sm cursor-pointer" style="min-height: 42px;">
+            + Get All Seasons
+        </button>
+        {% endif %}
+
+        <button type="button"
+                @click="confirmDelete = true"
+                class="w-full py-2 px-3 rounded-xl text-sm font-bold border-2 cursor-pointer"
+                style="background-color: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text); min-height: 42px;">
+            🗑️ Remove from Library
+        </button>
+
+        <button type="button"
+                @click="manageOpen = false; confirmDelete = false"
+                class="btn-secondary w-full text-sm" style="min-height: 40px;">
+            Close
+        </button>
+
+        <!-- Delete Confirmation -->
+        <div x-show="confirmDelete" x-cloak
+             class="absolute inset-0 p-4 flex flex-col items-center justify-center gap-3 z-20"
+             style="background-color: var(--bg-surface);">
+            <p class="text-base font-bold text-center" style="color: var(--danger-text);">
+                Delete "{{ item.title }}" and its files?
+            </p>
+            <div class="flex gap-2 w-full">
+                <button type="button" @click="confirmDelete = false" class="btn-secondary flex-1 text-sm">
+                    Cancel
+                </button>
+                <button type="button"
+                        hx-post="/web/library/remove"
+                        hx-vals='{{ {"item_id": item.id, "media_type": item.media_type, "title": item.title} | tojson }}'
+                        hx-target="#toast-container"
+                        hx-swap="beforeend"
+                        @click="confirmDelete = false; manageOpen = false"
+                        class="flex-1 py-2 px-3 rounded-xl text-sm font-bold text-white cursor-pointer"
+                        style="background-color: var(--danger-solid);">
+                    Delete
+                </button>
+            </div>
         </div>
     </div>
     {% endif %}
-</div>
+</article>
 {% endfor %}
 </div>
-{% endif %}
 
-<!-- Infinite Scroll Trigger -->
 {% if has_more %}
-<div class="mt-4 text-center"
-     hx-get="/web/library/items?media_type={{ media_type }}&page={{ page + 1 }}"
-     hx-trigger="revealed"
-     hx-swap="beforeend"
-     hx-target="previous div">
-    <div class="text-gray-500 text-sm py-4">Loading more...</div>
+<div class="mt-6 text-center">
+    <button type="button"
+            hx-get="/web/library/items?media_type={{ media_type }}&page={{ page + 1 }}&q={{ query | urlencode }}"
+            hx-target="closest div"
+            hx-swap="outerHTML"
+            class="btn-secondary px-8 text-lg">
+        Show More {% if media_type == 'tv' %}TV Shows{% else %}Movies{% endif %} ↓
+    </button>
 </div>
+{% endif %}
 {% endif %}

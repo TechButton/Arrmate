@@ -106,7 +106,63 @@ class TMDBClient:
         data = await self._get("tv/top_rated", {"language": "en-US"})
         return data.get("results", [])
 
+    # ── Genre discovery & search ──────────────────────────────────────────────
+
+    async def discover_movies(
+        self, genre_id: int | None = None, sort_by: str = "popularity.desc"
+    ) -> List[Dict]:
+        """Discover movies filtered by genre and sorted by popularity/rating."""
+        params: Dict[str, Any] = {
+            "language": "en-US",
+            "sort_by": sort_by,
+            "include_adult": "false",
+            "vote_count.gte": 150,
+        }
+        if genre_id:
+            params["with_genres"] = str(genre_id)
+        data = await self._get("discover/movie", params)
+        return data.get("results", [])
+
+    async def discover_tv(
+        self, genre_id: int | None = None, sort_by: str = "popularity.desc"
+    ) -> List[Dict]:
+        """Discover TV shows filtered by genre and sorted by popularity/rating."""
+        params: Dict[str, Any] = {
+            "language": "en-US",
+            "sort_by": sort_by,
+            "include_adult": "false",
+            "vote_count.gte": 80,
+        }
+        if genre_id:
+            params["with_genres"] = str(genre_id)
+        data = await self._get("discover/tv", params)
+        return data.get("results", [])
+
+    async def search_movies(self, query: str) -> List[Dict]:
+        """Search movies on TMDB."""
+        data = await self._get(
+            "search/movie",
+            {"query": query, "language": "en-US", "include_adult": "false"},
+        )
+        return data.get("results", [])
+
+    async def search_tv(self, query: str) -> List[Dict]:
+        """Search TV shows on TMDB."""
+        data = await self._get(
+            "search/tv",
+            {"query": query, "language": "en-US", "include_adult": "false"},
+        )
+        return data.get("results", [])
+
     # ── Metadata helpers ──────────────────────────────────────────────────────
+
+    async def get_details(self, tmdb_id: int, media_type: str = "movie") -> Dict:
+        """Get rich movie or TV details including cast credits."""
+        endpoint = "movie" if media_type == "movie" else "tv"
+        return await self._get(
+            f"{endpoint}/{tmdb_id}",
+            {"language": "en-US", "append_to_response": "credits"},
+        )
 
     async def get_external_ids(self, tmdb_id: int, media_type: str = "tv") -> Dict:
         """Get external IDs for a movie or TV show.

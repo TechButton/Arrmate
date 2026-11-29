@@ -1,212 +1,444 @@
 {% extends "base.html" %}
 
-{% block title %}Dashboard - Arrmate{% endblock %}
+{% block title %}Find Movies &amp; TV — {{ settings.app_name }}{% endblock %}
 
 {% block content %}
-<div class="max-w-7xl mx-auto">
-    <!-- Welcome Header -->
-    <div class="mb-6">
-        <h1 class="text-4xl font-bold text-white mb-2">Welcome to Arrmate</h1>
-        <p class="text-lg text-gray-400">Your AI companion for managing Sonarr, Radarr, and Lidarr</p>
-    </div>
+<div x-data="findHome()" class="space-y-8">
 
-    <!-- Command — Hero Section -->
-    <div class="card mb-6 bg-gradient-to-br from-primary-900/30 to-indigo-900/20 border-primary-700/50">
-        <div class="flex items-center justify-between mb-3">
-            <h2 class="text-xl font-bold text-white">What would you like to do?</h2>
-            <a href="/web/command" class="text-sm text-primary-400 hover:text-primary-300">Full command page (+ voice) &rarr;</a>
+    <!-- Warm Welcome & Giant Search Hero -->
+    <section class="surface-card p-5 sm:p-8" aria-label="Search for a movie or TV show">
+        <div class="mb-5">
+            <h1 class="text-3xl sm:text-4xl font-bold leading-tight" style="color: var(--text-primary);">
+                {% if current_user %}
+                Hi, {{ current_user.username }}! What would you like to watch?
+                {% else %}
+                What would you like to watch?
+                {% endif %}
+            </h1>
+            <p class="text-lg mt-1.5" style="color: var(--text-secondary);">
+                Type or speak the name of any movie or TV show, then tap the blue <strong>Request</strong> button.
+            </p>
         </div>
-        <form id="dashboard-command-form">
-            <textarea
-                id="command-input"
-                name="command"
-                rows="3"
-                placeholder="Type a command in plain English — e.g. &quot;add Breaking Bad&quot; or &quot;download season 2 of Severance&quot;"
-                class="w-full px-4 py-3 bg-gray-800/70 border border-gray-600 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent text-white placeholder-gray-500 resize-none"
-                style="min-height: 80px;"
-            ></textarea>
-            <div class="flex gap-3 mt-3 flex-wrap">
+
+        <!-- Giant Search Row -->
+        <form @submit.prevent="runSearch()" class="space-y-4">
+            <div class="flex flex-col sm:flex-row gap-3">
+                <div class="relative flex-1">
+                    <label for="find-search-input" class="sr-only">Movie or TV show name</label>
+                    <input
+                        id="find-search-input"
+                        x-ref="searchInput"
+                        x-model="query"
+                        type="search"
+                        autocomplete="off"
+                        placeholder="Type a movie or TV show name (e.g. Yellowstone, Casablanca)..."
+                        class="senior-input pr-24 text-lg"
+                        style="min-height: 58px;"
+                    >
+                    <button type="button"
+                            x-show="query.trim().length > 0"
+                            x-cloak
+                            @click="clearSearch()"
+                            aria-label="Clear search box"
+                            class="absolute right-2.5 top-1/2 -translate-y-1/2 px-3 py-1.5 rounded-lg font-bold text-sm border cursor-pointer"
+                            style="background-color: var(--bg-subtle); border-color: var(--border-strong); color: var(--text-primary); min-height: 38px;">
+                        ✕ Clear
+                    </button>
+                </div>
+
+                <div class="flex gap-2.5 flex-shrink-0">
+                    <!-- Big Explicit Search Button -->
+                    <button type="submit"
+                            class="btn-primary flex-1 sm:flex-none px-6 text-lg"
+                            style="min-height: 58px;">
+                        <span aria-hidden="true">🔍</span>
+                        <span>Search</span>
+                    </button>
+
+                    <!-- Big Voice Microphone Button -->
+                    <button type="button"
+                            x-show="speechSupported"
+                            @click="toggleVoice('search')"
+                            :aria-label="listeningTarget === 'search' ? 'Stop listening' : 'Speak the title out loud'"
+                            :class="listeningTarget === 'search' ? 'animate-pulse' : ''"
+                            class="btn-secondary flex-1 sm:flex-none px-5 text-lg"
+                            :style="listeningTarget === 'search'
+                                ? 'min-height: 58px; background-color: var(--danger-solid); color: #fff !important; border-color: var(--danger-solid);'
+                                : 'min-height: 58px;'">
+                        <span aria-hidden="true" x-text="listeningTarget === 'search' ? '⏹️' : '🎤'">🎤</span>
+                        <span x-text="listeningTarget === 'search' ? 'Stop' : 'Speak'">Speak</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Voice Listening Feedback -->
+            <div x-show="listeningTarget === 'search'" x-cloak
+                 class="p-3.5 rounded-xl border-2 flex items-center gap-3 font-bold"
+                 style="background-color: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text);">
+                <span class="w-3 h-3 rounded-full bg-red-600 animate-ping inline-block flex-shrink-0"></span>
+                <span>Listening... say the name of the movie or TV show clearly now.</span>
+            </div>
+            <div x-show="voiceError" x-cloak
+                 class="p-3.5 rounded-xl border-2 text-base font-bold"
+                 style="background-color: var(--warning-bg); border-color: var(--warning-border); color: var(--warning-text);"
+                 x-text="voiceError">
+            </div>
+
+            <!-- Big Filter Pills + "Don't remember the name?" toggle -->
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Search type">
+                    <span class="text-sm font-bold mr-1" style="color: var(--text-muted);">Search in:</span>
+                    <button type="button"
+                            @click="setMediaType('all')"
+                            :class="mediaType === 'all' ? 'tab-pill-active' : ''"
+                            class="tab-pill">
+                        Both Movies &amp; TV
+                    </button>
+                    <button type="button"
+                            @click="setMediaType('movie')"
+                            :class="mediaType === 'movie' ? 'tab-pill-active' : ''"
+                            class="tab-pill">
+                        🎬 Movies Only
+                    </button>
+                    <button type="button"
+                            @click="setMediaType('tv')"
+                            :class="mediaType === 'tv' ? 'tab-pill-active' : ''"
+                            class="tab-pill">
+                        📺 TV Shows Only
+                    </button>
+                </div>
+
                 <button type="button"
-                        hx-post="/web/command/parse"
-                        hx-include="#command-input"
-                        hx-target="#dash-preview-area"
-                        hx-swap="innerHTML"
-                        class="btn-secondary"
-                        style="min-height: 44px;">
-                    📋 Parse Preview
-                </button>
-                <button type="button"
-                        hx-post="/web/command/execute"
-                        hx-include="#command-input"
-                        hx-target="#dash-result-area"
-                        hx-swap="innerHTML"
-                        class="btn-primary"
-                        style="min-height: 44px;">
-                    ▶️ Execute
+                        @click="showDescribe = !showDescribe"
+                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 font-bold text-base cursor-pointer transition-colors"
+                        style="background-color: var(--accent-soft); border-color: var(--accent-soft-border); color: var(--accent-soft-text); min-height: 48px;">
+                    <span aria-hidden="true">💡</span>
+                    <span x-text="showDescribe ? 'Hide Title Helper' : 'Don\'t remember the exact name?'">Don't remember the exact name?</span>
                 </button>
             </div>
         </form>
 
-        <!-- Example command chips -->
-        <div class="mt-4 pt-3 border-t border-primary-800/40">
-            <p class="text-xs text-gray-500 mb-2">Try an example:</p>
-            <div class="flex flex-wrap gap-2">
-                {% set _cmds = [
-                    ("list my TV shows", true),
-                    ("add Breaking Bad to my library", true),
-                    ("download missing episodes of The Bear", true),
-                    ("remove season 1 of Angel", false),
-                    ("what's playing on Plex", true),
-                    ("convert all movies to H265", false),
-                ] %}
-            {% for cmd, _all_roles in _cmds if _all_roles or current_user.role in ('admin', 'power_user') %}
-                <button data-cmd="{{ cmd }}" onclick="document.getElementById('command-input').value = this.dataset.cmd"
-                        class="px-3 py-1 text-xs bg-gray-800/80 hover:bg-gray-700 text-gray-300 hover:text-white rounded-full border border-gray-700 hover:border-primary-600 transition-colors">
-                    {{ cmd }}
-                </button>
-                {% endfor %}
+        <!-- "Don't Remember the Name? Describe It!" Panel -->
+        <div x-show="showDescribe" x-cloak x-transition
+             class="mt-5 pt-5 border-t-2"
+             style="border-color: var(--border-subtle);">
+            <div class="surface-subtle p-4 sm:p-5 space-y-3">
+                <h2 class="text-xl font-bold" style="color: var(--text-primary);">
+                    💡 Describe the movie or TV show in your own words
+                </h2>
+                <p class="text-base" style="color: var(--text-secondary);">
+                    Tell us an actor, what happens in the story, or what it's about — we'll help you find the exact title!
+                </p>
+
+                <form hx-post="/web/find/describe"
+                      hx-target="#describe-results"
+                      hx-swap="innerHTML"
+                      hx-indicator="#describe-spinner"
+                      class="space-y-3">
+                    <textarea
+                        name="description"
+                        x-ref="describeInput"
+                        x-model="describeText"
+                        rows="2"
+                        placeholder="For example: &quot;The western show with Kevin Costner on a ranch&quot; or &quot;Movie where Tom Hanks is stranded on an island with a volleyball&quot;"
+                        class="senior-input resize-none"
+                    ></textarea>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <button type="submit" class="btn-primary">
+                            <span>✨ Help Me Find It</span>
+                        </button>
+                        <button type="button"
+                                x-show="speechSupported"
+                                @click="toggleVoice('describe')"
+                                class="btn-secondary">
+                            <span aria-hidden="true" x-text="listeningTarget === 'describe' ? '⏹️' : '🎤'">🎤</span>
+                            <span x-text="listeningTarget === 'describe' ? 'Stop Listening' : 'Speak Description'">Speak Description</span>
+                        </button>
+                        <span id="describe-spinner" class="htmx-indicator items-center gap-2 font-bold text-base" style="color: var(--accent);">
+                            <span class="spinner-ring"></span>
+                            Thinking of matches...
+                        </span>
+                    </div>
+                </form>
+
+                <div id="describe-results" class="pt-1"></div>
             </div>
         </div>
+    </section>
 
-        <!-- Preview + Result areas -->
-        <div id="dash-preview-area" class="mt-3"></div>
-        <div id="dash-result-area" class="mt-2"></div>
+    <!-- Admin-only Notice when neither Sonarr nor Radarr is configured yet -->
+    {% if not sonarr_ok and not radarr_ok and (not current_user or current_user.role == 'admin') %}
+    <section class="surface-card flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+             style="background-color: var(--warning-bg); border-color: var(--warning-border); color: var(--warning-text);">
+        <div>
+            <h2 class="text-xl font-bold">Finish Connecting Your TV &amp; Movie Services</h2>
+            <p class="text-base mt-1">Connect Sonarr (TV) and Radarr (Movies) in Settings so family requests download automatically.</p>
+        </div>
+        <a href="/web/settings" class="btn-primary flex-shrink-0">Open Settings →</a>
+    </section>
+    {% endif %}
+
+    <!-- Search Loading Indicator -->
+    <div id="find-search-loading" x-show="searching" x-cloak class="surface-card text-center py-10">
+        <span class="spinner-ring mb-3" style="width: 2.25rem; height: 2.25rem;"></span>
+        <p class="text-xl font-bold" style="color: var(--text-primary);">Looking for "<span x-text="query"></span>"...</p>
     </div>
 
-    <!-- Quick Search -->
-    <div class="card mb-6">
-        <div class="flex items-center justify-between mb-3">
-            <h2 class="text-xl font-bold text-white">Quick Search</h2>
-            <a href="/web/search" class="text-sm text-primary-400 hover:text-primary-300">Advanced search &rarr;</a>
-        </div>
-        <div class="relative">
-            <input
-                type="text"
-                id="quick-search-input"
-                name="query"
-                placeholder="Search for a TV show or movie..."
-                autocomplete="off"
-                class="w-full px-4 py-3 pr-10 bg-gray-800 border border-gray-600 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent text-white placeholder-gray-500"
-                hx-get="/web/search/quick-results"
-                hx-trigger="keyup changed delay:400ms, search"
-                hx-target="#quick-search-results"
-                hx-swap="innerHTML"
-                hx-indicator="#quick-search-spinner">
-            <div id="quick-search-spinner" class="htmx-indicator absolute right-3 top-1/2 -translate-y-1/2">
-                <svg class="w-5 h-5 text-gray-400 animate-spin" fill="none" viewBox="0 0 24 24">
-                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"></path>
-                </svg>
-            </div>
-        </div>
-        <div id="quick-search-results" class="mt-3"></div>
-    </div>
+    <!-- Search Results Container -->
+    <div id="find-results"></div>
 
-    <!-- Quick Stats -->
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-        <div class="card bg-gradient-to-br from-blue-900/30 to-blue-800/20 border-blue-700/50">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-sm font-medium text-blue-400 mb-1">Services</p>
-                    <p class="text-3xl font-bold text-blue-300">{{ available_count }}/{{ total_count }}</p>
-                    <p class="text-xs text-blue-400 mt-1">Online</p>
-                </div>
-                <span class="text-4xl opacity-80">🌐</span>
-            </div>
-        </div>
-
-        <div class="card bg-gradient-to-br from-purple-900/30 to-purple-800/20 border-purple-700/50">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-sm font-medium text-purple-400 mb-1">TV Shows</p>
-                    <p class="text-3xl font-bold text-purple-300">{{ tv_count if tv_count is not none else "-" }}</p>
-                    <p class="text-xs text-purple-400 mt-1">In Library</p>
-                </div>
-                <span class="text-4xl opacity-80">📺</span>
-            </div>
-        </div>
-
-        <div class="card bg-gradient-to-br from-green-900/30 to-green-800/20 border-green-700/50">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-sm font-medium text-green-400 mb-1">Movies</p>
-                    <p class="text-3xl font-bold text-green-300">{{ movie_count if movie_count is not none else "-" }}</p>
-                    <p class="text-xs text-green-400 mt-1">In Library</p>
-                </div>
-                <span class="text-4xl opacity-80">🎬</span>
-            </div>
-        </div>
-    </div>
-
-    <!-- Quick Actions -->
-    <div class="card mb-6">
-        <h2 class="text-xl font-bold text-white mb-4">Quick Actions</h2>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <a href="/web/library" class="p-4 bg-purple-900/20 rounded-lg hover:bg-purple-800/30 transition-colors border border-transparent hover:border-purple-600/50" style="min-height: 44px;">
-                <div class="flex items-center space-x-3">
-                    <span class="text-2xl">📚</span>
-                    <div>
-                        <p class="font-semibold text-white">Library</p>
-                        <p class="text-xs text-gray-400">Browse media</p>
-                    </div>
-                </div>
+    <!-- Compact "Your Recent Requests" Strip (only shown when not viewing search results & user has requests) -->
+    {% if recent_requests %}
+    <section x-show="!hasSearchResults" aria-label="Your recent requests" class="surface-card p-5 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h2 class="text-2xl font-bold" style="color: var(--text-primary);">
+                📋 Your Recent Requests
+            </h2>
+            <a href="/web/requests" class="btn-secondary text-base" style="min-height: 44px; padding: 0.45rem 1rem;">
+                See All My Requests →
             </a>
-
-            <a href="/web/search" class="p-4 bg-blue-900/20 rounded-lg hover:bg-blue-800/30 transition-colors border border-transparent hover:border-blue-600/50" style="min-height: 44px;">
-                <div class="flex items-center space-x-3">
-                    <span class="text-2xl">🔍</span>
-                    <div>
-                        <p class="font-semibold text-white">Search</p>
-                        <p class="text-xs text-gray-400">Find & add media</p>
-                    </div>
-                </div>
-            </a>
-
-            {% if current_user.role in ('admin', 'power_user') %}
-            <a href="/web/downloads" class="p-4 bg-green-900/20 rounded-lg hover:bg-green-800/30 transition-colors border border-transparent hover:border-green-600/50" style="min-height: 44px;">
-                <div class="flex items-center space-x-3">
-                    <span class="text-2xl">⬇️</span>
-                    <div>
-                        <p class="font-semibold text-white">Downloads</p>
-                        <p class="text-xs text-gray-400">Queue status</p>
-                    </div>
-                </div>
-            </a>
-            {% endif %}
-
-            <a href="/web/services" class="p-4 bg-gray-800 rounded-lg hover:bg-gray-700 transition-colors border border-transparent hover:border-gray-600" style="min-height: 44px;">
-                <div class="flex items-center space-x-3">
-                    <span class="text-2xl">🔧</span>
-                    <div>
-                        <p class="font-semibold text-white">Services</p>
-                        <p class="text-xs text-gray-400">Check status</p>
-                    </div>
-                </div>
-            </a>
-        </div>
-    </div>
-
-    <!-- Service Overview -->
-    <div class="card">
-        <div class="flex items-center justify-between mb-4">
-            <h2 class="text-xl font-bold text-white">Service Overview</h2>
-            <a href="/web/services" class="text-sm text-primary-400 hover:text-primary-300 hover:underline">View All &rarr;</a>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {% for name, service in services.items() %}
-                {% include "components/service_card.html" %}
+            {% for req in recent_requests %}
+            <a href="/web/requests"
+               class="flex items-center gap-3.5 p-3.5 rounded-xl border-2 transition-colors text-decoration-none"
+               style="background-color: var(--bg-subtle); border-color: var(--border-subtle); color: var(--text-primary);">
+                <div class="w-12 h-16 rounded-lg overflow-hidden flex-shrink-0 flex items-center justify-center border"
+                     style="background-color: var(--bg-surface); border-color: var(--border-subtle);">
+                    {% if req.poster_url %}
+                    <img src="{{ req.poster_url }}" alt="" class="w-full h-full object-cover">
+                    {% else %}
+                    <span class="text-2xl" aria-hidden="true">{% if req.media_type == 'tv' %}📺{% else %}🎬{% endif %}</span>
+                    {% endif %}
+                </div>
+                <div class="min-w-0 flex-1">
+                    <p class="font-bold text-base truncate">{{ req.title }}</p>
+                    <p class="mt-1">
+                        <span class="inline-block px-2.5 py-0.5 rounded-lg text-xs
+                            {% if req.stage == 3 %}badge-ready
+                            {% elif req.stage == 0 %}badge-danger
+                            {% else %}badge-progress{% endif %}">
+                            {% if req.stage == 3 %}✓ {% elif req.stage == 2 %}⬇️ {% elif req.stage == 1 %}🔍 {% endif %}{{ req.stage_label }}
+                        </span>
+                    </p>
+                </div>
+            </a>
             {% endfor %}
-
-            {% if not services %}
-            <div class="col-span-full p-8 text-center">
-                <span class="text-4xl mb-4 block">⚠️</span>
-                <p class="text-gray-400 mb-2">No services configured yet</p>
-                <p class="text-sm text-gray-500">Add your service URLs and API keys in Settings to get started</p>
-                <a href="/web/settings" class="btn-primary mt-4 inline-block">Open Settings &rarr;</a>
-            </div>
-            {% endif %}
         </div>
-    </div>
+    </section>
+    {% endif %}
+
+    <!-- Browse Curated Movies & TV Shows (hidden while actively viewing search results) -->
+    <section x-show="!hasSearchResults" aria-label="Browse popular movies and TV shows" class="space-y-5">
+
+        {% if tmdb_ok %}
+        <!-- Curated Shelves -->
+        <div class="surface-card p-4 sm:p-5 space-y-4">
+            <div>
+                <p class="text-sm font-bold uppercase tracking-wider mb-2.5" style="color: var(--text-muted);">
+                    Browse Popular Picks
+                </p>
+                <div class="flex flex-wrap gap-2">
+                    {% for shelf_id, shelf_label, shelf_type in browse_shelves %}
+                    <button type="button"
+                            @click="selectShelf('{{ shelf_id }}', '{{ shelf_type }}')"
+                            :class="activeShelf === '{{ shelf_id }}' && !activeGenre ? 'tab-pill-active' : ''"
+                            class="tab-pill">
+                        {{ shelf_label }}
+                    </button>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Browse by Mood / Genre -->
+            <div class="pt-3 border-t-2" style="border-color: var(--border-subtle);">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                    <p class="text-sm font-bold uppercase tracking-wider" style="color: var(--text-muted);">
+                        Or Pick a Style You're in the Mood For
+                    </p>
+                    <div class="inline-flex rounded-xl p-1 border" style="background-color: var(--bg-subtle); border-color: var(--border-subtle);">
+                        <button type="button"
+                                @click="setGenreType('movie')"
+                                :class="genreMediaType === 'movie' ? 'tab-pill-active' : ''"
+                                class="px-3 py-1 rounded-lg text-sm font-bold cursor-pointer"
+                                style="min-height: 36px;">
+                            🎬 Movies
+                        </button>
+                        <button type="button"
+                                @click="setGenreType('tv')"
+                                :class="genreMediaType === 'tv' ? 'tab-pill-active' : ''"
+                                class="px-3 py-1 rounded-lg text-sm font-bold cursor-pointer"
+                                style="min-height: 36px;">
+                            📺 TV Shows
+                        </button>
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    {% for g_id, g_label, _, _ in friendly_genres %}
+                    <button type="button"
+                            @click="selectGenre('{{ g_id }}')"
+                            :class="activeGenre === '{{ g_id }}' ? 'tab-pill-active' : ''"
+                            class="tab-pill"
+                            style="min-height: 44px; padding: 0.5rem 0.95rem;">
+                        {{ g_label }}
+                    </button>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Browse Grid (HTMX-loaded) -->
+        <div id="browse-grid"
+             hx-get="/web/find/browse?category=popular_movies"
+             hx-trigger="load once"
+             hx-swap="innerHTML">
+            <div class="surface-card text-center py-12">
+                <span class="spinner-ring mb-3" style="width: 2.25rem; height: 2.25rem;"></span>
+                <p class="text-lg font-bold" style="color: var(--text-muted);">Loading popular movies...</p>
+            </div>
+        </div>
+    </section>
+
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function findHome() {
+    return {
+        query: '',
+        mediaType: 'all',
+        hasSearchResults: false,
+        searching: false,
+        showDescribe: false,
+        describeText: '',
+        activeShelf: 'popular_movies',
+        activeGenre: '',
+        genreMediaType: 'movie',
+        speechSupported: 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window,
+        listeningTarget: '',
+        voiceError: '',
+        recognition: null,
+
+        init() {
+            window.clearFindSearch = () => this.clearSearch();
+            window.pickDescribedTitle = (title, mtype) => {
+                this.query = title;
+                this.mediaType = (mtype === 'tv' || mtype === 'movie') ? mtype : 'all';
+                this.showDescribe = false;
+                this.runSearch();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            };
+
+            document.body.addEventListener('htmx:afterSwap', (e) => {
+                if (e.detail.target && e.detail.target.id === 'find-results') {
+                    this.searching = false;
+                    this.hasSearchResults = e.detail.target.innerHTML.trim().length > 0;
+                }
+            });
+
+            if (this.speechSupported) {
+                const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+                this.recognition = new SR();
+                this.recognition.continuous = false;
+                this.recognition.interimResults = false;
+                this.recognition.lang = 'en-US';
+
+                this.recognition.onresult = (e) => {
+                    const transcript = (e.results[0] && e.results[0][0]) ? e.results[0][0].transcript : '';
+                    const target = this.listeningTarget;
+                    this.listeningTarget = '';
+                    this.voiceError = '';
+                    if (target === 'search' && transcript) {
+                        this.query = transcript;
+                        this.runSearch();
+                    } else if (target === 'describe' && transcript) {
+                        this.describeText = transcript;
+                    }
+                };
+                this.recognition.onerror = (e) => {
+                    this.listeningTarget = '';
+                    if (e.error === 'not-allowed') {
+                        this.voiceError = 'Microphone access was blocked. You can still type in the box above.';
+                    } else if (e.error !== 'no-speech') {
+                        this.voiceError = 'We could not hear that clearly — please try speaking again or type the name.';
+                    }
+                };
+                this.recognition.onend = () => {
+                    this.listeningTarget = '';
+                };
+            }
+        },
+
+        runSearch() {
+            const q = this.query.trim();
+            if (!q) {
+                this.clearSearch();
+                return;
+            }
+            this.searching = true;
+            this.hasSearchResults = true;
+            const url = '/web/find/search?query=' + encodeURIComponent(q) + '&media_type=' + encodeURIComponent(this.mediaType);
+            htmx.ajax('GET', url, { target: '#find-results', swap: 'innerHTML' });
+        },
+
+        clearSearch() {
+            this.query = '';
+            this.searching = false;
+            this.hasSearchResults = false;
+            const box = document.getElementById('find-results');
+            if (box) box.innerHTML = '';
+            if (this.$refs.searchInput) this.$refs.searchInput.focus();
+        },
+
+        setMediaType(t) {
+            this.mediaType = t;
+            if (this.query.trim().length > 0) {
+                this.runSearch();
+            }
+        },
+
+        selectShelf(shelfId, shelfType) {
+            this.activeShelf = shelfId;
+            this.activeGenre = '';
+            this.genreMediaType = shelfType;
+            const url = '/web/find/browse?category=' + encodeURIComponent(shelfId);
+            htmx.ajax('GET', url, { target: '#browse-grid', swap: 'innerHTML' });
+        },
+
+        selectGenre(genreId) {
+            this.activeGenre = genreId;
+            const url = '/web/find/browse?genre=' + encodeURIComponent(genreId) + '&media_type=' + encodeURIComponent(this.genreMediaType);
+            htmx.ajax('GET', url, { target: '#browse-grid', swap: 'innerHTML' });
+        },
+
+        setGenreType(mtype) {
+            this.genreMediaType = mtype;
+            if (this.activeGenre) {
+                this.selectGenre(this.activeGenre);
+            }
+        },
+
+        toggleVoice(target) {
+            if (!this.recognition) return;
+            this.voiceError = '';
+            if (this.listeningTarget === target) {
+                this.recognition.stop();
+                this.listeningTarget = '';
+            } else {
+                try {
+                    if (this.listeningTarget) this.recognition.stop();
+                    this.listeningTarget = target;
+                    this.recognition.start();
+                } catch (e) {
+                    this.listeningTarget = '';
+                    this.voiceError = 'Could not start the microphone. Please try again or type instead.';
+                }
+            }
+        }
+    };
+}
+</script>
 {% endblock %}

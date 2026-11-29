@@ -1,44 +1,99 @@
 <!DOCTYPE html>
-<html lang="en" class="h-full dark">
+<html lang="en" class="h-full" data-text-size="normal">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Sign In - Arrmate</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤝</text></svg>">
-    <script src="https://cdn.tailwindcss.com?v=3.4"></script>
-    <link rel="stylesheet" href="/static/css/custom.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign In — {{ settings.app_name }}</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📺</text></svg>">
     <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    colors: {
-                        primary: {
-                            50: '#f0f9ff', 100: '#e0f2fe', 200: '#bae6fd',
-                            300: '#7dd3fc', 400: '#38bdf8', 500: '#0ea5e9',
-                            600: '#0284c7', 700: '#0369a1', 800: '#075985',
-                            900: '#0c4a6e',
-                        }
-                    }
-                }
-            }
-        }
+        (function() {
+            try {
+                if (localStorage.getItem('arrmate-theme') === 'dark') document.documentElement.classList.add('dark');
+                var sz = localStorage.getItem('arrmate-text-size');
+                if (sz === 'normal' || sz === 'large' || sz === 'xlarge') document.documentElement.setAttribute('data-text-size', sz);
+            } catch (e) {}
+        })();
     </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com?v=3.4"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.13.5/dist/cdn.min.js"></script>
+    <link rel="stylesheet" href="/static/css/custom.css">
 </head>
-<body class="h-full bg-gray-900 text-gray-100 flex items-center justify-center px-4">
-    <div class="w-full max-w-sm">
-        <!-- Logo -->
-        <div class="text-center mb-8">
-            <span class="text-4xl">🤝</span>
-            <h1 class="text-2xl font-bold text-white mt-2">Arrmate</h1>
-            <p class="text-gray-400 text-sm mt-1">Sign in to continue</p>
+<body class="min-h-full flex flex-col items-center justify-center px-4 py-8"
+      x-data="{
+          showPw: false,
+          theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+          textSize: document.documentElement.getAttribute('data-text-size') || 'normal',
+          setSize(s) {
+              this.textSize = s;
+              document.documentElement.setAttribute('data-text-size', s);
+              try { localStorage.setItem('arrmate-text-size', s); } catch(e) {}
+          },
+          toggleTheme() {
+              this.theme = this.theme === 'dark' ? 'light' : 'dark';
+              document.documentElement.classList.toggle('dark', this.theme === 'dark');
+              try { localStorage.setItem('arrmate-theme', this.theme); } catch(e) {}
+          }
+      }">
+
+    <!-- Top Comfort Controls -->
+    <div class="w-full max-w-md flex items-center justify-between gap-2 mb-6">
+        <div class="inline-flex items-center rounded-xl p-1 border-2"
+             style="background-color: var(--bg-subtle); border-color: var(--border-subtle);"
+             role="group" aria-label="Text size">
+            <button type="button" @click="setSize('normal')" :class="textSize === 'normal' ? 'tab-pill-active' : ''"
+                    class="px-2.5 py-1 rounded-lg text-sm font-bold cursor-pointer" style="min-height: 36px;">A</button>
+            <button type="button" @click="setSize('large')" :class="textSize === 'large' ? 'tab-pill-active' : ''"
+                    class="px-2.5 py-1 rounded-lg text-base font-bold cursor-pointer" style="min-height: 36px;">A+</button>
+            <button type="button" @click="setSize('xlarge')" :class="textSize === 'xlarge' ? 'tab-pill-active' : ''"
+                    class="px-2.5 py-1 rounded-lg text-lg font-bold cursor-pointer" style="min-height: 36px;">A++</button>
         </div>
 
-        <!-- Login Card -->
-        <div class="bg-gray-800 rounded-xl border border-gray-700 p-6 shadow-lg">
+        <button type="button" @click="toggleTheme()"
+                class="px-3 py-1.5 rounded-xl border-2 font-bold text-sm cursor-pointer"
+                style="background-color: var(--bg-surface); border-color: var(--border-strong); color: var(--text-primary); min-height: 42px;">
+            <span x-text="theme === 'dark' ? '☀️ Light' : '🌙 Dark'">🌙 Dark</span>
+        </button>
+    </div>
+
+    <div class="w-full max-w-md">
+        <!-- Warm Logo Header -->
+        <div class="text-center mb-6">
+            <span class="text-5xl block mb-2" aria-hidden="true">📺</span>
+            <h1 class="text-3xl font-bold" style="color: var(--text-primary);">{{ settings.app_name }}</h1>
+            <p class="text-lg mt-1" style="color: var(--text-secondary);">
+                Sign in to request movies and TV shows
+            </p>
+        </div>
+
+        <!-- Sign In Card -->
+        <div class="surface-card p-6 sm:p-7 space-y-5">
             {% if error %}
-            <div class="mb-4 p-3 rounded-lg bg-red-900/30 border border-red-700/50 text-red-300 text-sm">
-                {{ error }}
+            <div role="alert" class="p-4 rounded-xl border-2 font-bold text-base"
+                 style="background-color: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text);">
+                ⚠️ {{ error }}
+            </div>
+            {% endif %}
+
+            {% if plex_sso_enabled %}
+            <div>
+                <a href="/web/auth/plex/start?next={{ next }}"
+                   class="w-full flex items-center justify-center gap-2.5 py-3.5 px-5 rounded-xl font-bold text-lg shadow-sm transition-colors"
+                   style="background-color: #E5A00D; color: #181614; min-height: 56px;">
+                    <span aria-hidden="true">▶️</span>
+                    <span>Sign In with Plex</span>
+                </a>
+                <p class="text-sm text-center mt-2" style="color: var(--text-muted);">
+                    Easiest option if you already have a Plex account
+                </p>
+            </div>
+
+            <div class="relative flex items-center py-1">
+                <div class="flex-grow border-t-2" style="border-color: var(--border-subtle);"></div>
+                <span class="flex-shrink mx-3 text-sm font-bold" style="color: var(--text-muted);">or use your password</span>
+                <div class="flex-grow border-t-2" style="border-color: var(--border-subtle);"></div>
             </div>
             {% endif %}
 
@@ -46,52 +101,37 @@
                 <input type="hidden" name="next" value="{{ next }}">
 
                 <div>
-                    <label for="username" class="block text-sm font-medium text-gray-300 mb-1">Username</label>
-                    <input type="text" id="username" name="username" required autofocus
-                           class="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white
-                                  placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500
-                                  focus:border-transparent">
+                    <label for="username" class="block text-base font-bold mb-1.5" style="color: var(--text-primary);">
+                        Username
+                    </label>
+                    <input type="text" id="username" name="username" required autofocus autocomplete="username"
+                           class="senior-input">
                 </div>
 
                 <div>
-                    <label for="password" class="block text-sm font-medium text-gray-300 mb-1">Password</label>
-                    <input type="password" id="password" name="password" required
-                           class="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white
-                                  placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500
-                                  focus:border-transparent">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label for="password" class="block text-base font-bold" style="color: var(--text-primary);">
+                            Password
+                        </label>
+                        <button type="button"
+                                @click="showPw = !showPw"
+                                class="text-sm font-bold underline cursor-pointer px-1"
+                                style="color: var(--accent);">
+                            <span x-text="showPw ? '🙈 Hide password' : '👁️ Show password'">👁️ Show password</span>
+                        </button>
+                    </div>
+                    <input :type="showPw ? 'text' : 'password'" id="password" name="password" required autocomplete="current-password"
+                           class="senior-input">
                 </div>
 
-                <button type="submit"
-                        class="w-full py-2.5 px-4 bg-primary-600 hover:bg-primary-700 text-white font-medium
-                               rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500
-                               focus:ring-offset-2 focus:ring-offset-gray-800">
+                <button type="submit" class="btn-primary w-full text-lg" style="min-height: 56px;">
                     Sign In
                 </button>
             </form>
 
-            {% if plex_sso_enabled %}
-            <div class="mt-4">
-                <div class="relative flex items-center">
-                    <div class="flex-grow border-t border-gray-700"></div>
-                    <span class="flex-shrink mx-3 text-xs text-gray-500">or</span>
-                    <div class="flex-grow border-t border-gray-700"></div>
-                </div>
-                <a href="/web/auth/plex/start?next={{ next }}"
-                   class="mt-3 flex items-center justify-center gap-2 w-full py-2.5 px-4
-                          bg-amber-500 hover:bg-amber-400 text-gray-900 font-medium
-                          rounded-lg transition-colors focus:outline-none focus:ring-2
-                          focus:ring-amber-400 focus:ring-offset-2 focus:ring-offset-gray-800">
-                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                        <path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm-1.5 17.25l-4.5-4.5 1.06-1.06 3.44 3.44 7.44-7.44 1.06 1.06-8.5 8.5z"/>
-                    </svg>
-                    Sign in with Plex
-                </a>
-            </div>
-            {% endif %}
-
-            <div class="mt-4 text-center">
-                <a href="/web/register" class="text-xs text-gray-500 hover:text-gray-400 transition-colors">
-                    Have an invite? Create account →
+            <div class="pt-2 text-center border-t" style="border-color: var(--border-subtle);">
+                <a href="/web/register" class="text-base font-bold underline" style="color: var(--accent);">
+                    Have a family invite link? Create account →
                 </a>
             </div>
         </div>

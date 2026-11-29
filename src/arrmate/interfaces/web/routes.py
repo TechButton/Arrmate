@@ -58,6 +58,15 @@ from ...core.executor import Executor
 from ...core.intent_engine import IntentEngine
 from ...core.models import ActionType
 from ...core.redact import safe_error
+from .request_helpers import (
+    BROWSE_SHELVES,
+    FRIENDLY_GENRES,
+    auto_request_media,
+    describe_to_suggestions,
+    enrich_requests_with_live_status,
+    get_library_lookup,
+    get_user_requested_titles,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -145,15 +154,24 @@ def reset_parser() -> None:
 
 
 def _base_ctx(request: Request) -> dict:
-    """Base template context: current user + unread notification count."""
+    """Base template context: current user + unread notification count + active requests."""
     user = get_current_user(request)  # freshly loaded from the DB (incl. must_change_password)
     unread = 0
+    active_requests = 0
     if user:
         try:
             unread = user_db.get_unread_count(user["user_id"])
         except Exception:
             pass
-    return {"current_user": user, "unread_count": unread}
+        try:
+            active_requests = user_db.count_active_requests(user["user_id"])
+        except Exception:
+            pass
+    return {
+        "current_user": user,
+        "unread_count": unread,
+        "active_request_count": active_requests,
+    }
 
 
 # ===== Auth Routes (unprotected) =====
@@ -722,24 +740,34 @@ async def _get_movie_count() -> int | None:
 
 @router.get("/", response_class=HTMLResponse)
 async def dashboard(request: Request):
-    """Dashboard page with overview."""
-    services, tv_count, movie_count = await asyncio.gather(
-        discover_services(),
-        _get_tv_count(),
-        _get_movie_count(),
-    )
-    available_count = sum(1 for s in services.values() if s.available)
+    """Home page — Senior-friendly Find Movies & TV experience."""
+    ctx = _base_ctx(request)
+    current_user = ctx.get("current_user")
+
+    sonarr_ok = bool(settings.sonarr_url and settings.sonarr_api_key)
+    radarr_ok = bool(settings.radarr_url and settings.radarr_api_key)
+    tmdb_ok = bool(settings.tmdb_api_key)
+
+    recent_requests: list[dict] = []
+    if current_user:
+        try:
+            raw_reqs = user_db.list_requests(user_id=current_user["user_id"])[:3]
+            if raw_reqs:
+                recent_requests = await enrich_requests_with_live_status(raw_reqs)
+        except Exception:
+            recent_requests = []
 
     return templates.TemplateResponse(
         request,
         "pages/index.html",
         {
-            **_base_ctx(request),
-            "services": services,
-            "available_count": available_count,
-            "total_count": len(services),
-            "tv_count": tv_count,
-            "movie_count": movie_count,
+            **ctx,
+            "sonarr_ok": sonarr_ok,
+            "radarr_ok": radarr_ok,
+            "tmdb_ok": tmdb_ok,
+            "browse_shelves": BROWSE_SHELVES,
+            "friendly_genres": FRIENDLY_GENRES,
+            "recent_requests": recent_requests,
         },
     )
 
@@ -801,13 +829,13 @@ async def search_page(request: Request):
 
 @router.get("/help", response_class=HTMLResponse)
 async def help_page(request: Request):
-    """Help and documentation page."""
+    """Help and guide page — plain English for family, plus collapsible Admin reference."""
     return templates.TemplateResponse(
         request,
         "pages/help.html",
         {
             **_base_ctx(request),
-            "version": "0.5.0",
+            "version": "2.3.0",
         },
     )
 
@@ -1099,29 +1127,44 @@ async def admin_delete_user(
 # ===== Requests Routes =====
 
 
+async def _load_requests_for_view(
+    current_user: dict, scope: str = "mine"
+) -> tuple[list[dict], str]:
+    """Load and enrich requests with live Sonarr/Radarr status."""
+    role = current_user.get("role", "user")
+    can_view_all = role in ("admin", "power_user")
+    effective_scope = "all" if (can_view_all and scope == "all") else "mine"
+
+    if effective_scope == "all":
+        raw_requests = user_db.list_requests()
+        users = {u["id"]: u["username"] for u in user_db.list_users()}
+        for req in raw_requests:
+            req["requester_name"] = users.get(req["requested_by"], "Unknown")
+            req["resolver_name"] = (
+                users.get(req["resolved_by"], "Unknown") if req.get("resolved_by") else None
+            )
+    else:
+        raw_requests = user_db.list_requests(user_id=current_user["user_id"])
+        for req in raw_requests:
+            req["requester_name"] = current_user["username"]
+            req["resolver_name"] = None
+
+    enriched = await enrich_requests_with_live_status(raw_requests)
+    return enriched, effective_scope
+
+
 @router.get("/requests", response_class=HTMLResponse)
-async def requests_page(request: Request):
-    """Media requests page — all users can view and submit."""
+async def requests_page(
+    request: Request,
+    scope: str = Query(default="mine"),
+    help_form: bool = Query(default=False),
+):
+    """My Requests page — live 3-step progress tracker + Ask for Help."""
     current_user = get_current_user(request)
     if not current_user:
         return RedirectResponse(url="/web/login", status_code=303)
 
-    role = current_user.get("role", "user")
-    if role in ("admin", "power_user"):
-        all_requests = user_db.list_requests()
-        # Enrich with usernames
-        users = {u["id"]: u["username"] for u in user_db.list_users()}
-        for req in all_requests:
-            req["requester_name"] = users.get(req["requested_by"], "Unknown")
-            if req.get("resolved_by"):
-                req["resolver_name"] = users.get(req["resolved_by"], "Unknown")
-            else:
-                req["resolver_name"] = None
-    else:
-        all_requests = user_db.list_requests(user_id=current_user["user_id"])
-        for req in all_requests:
-            req["requester_name"] = current_user["username"]
-            req["resolver_name"] = None
+    all_requests, effective_scope = await _load_requests_for_view(current_user, scope)
 
     return templates.TemplateResponse(
         request,
@@ -1129,6 +1172,32 @@ async def requests_page(request: Request):
         {
             **_base_ctx(request),
             "requests": all_requests,
+            "scope": effective_scope,
+            "open_help_form": help_form,
+            "current_user": current_user,
+        },
+    )
+
+
+@router.get("/requests/list", response_class=HTMLResponse)
+async def requests_list_partial(
+    request: Request,
+    scope: str = Query(default="mine"),
+):
+    """HTMX partial for live-updating the My Requests list every 30 seconds."""
+    current_user = get_current_user(request)
+    if not current_user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+
+    all_requests, effective_scope = await _load_requests_for_view(current_user, scope)
+
+    return templates.TemplateResponse(
+        request,
+        "partials/requests_list.html",
+        {
+            **_base_ctx(request),
+            "requests": all_requests,
+            "scope": effective_scope,
             "current_user": current_user,
         },
     )
@@ -1691,13 +1760,16 @@ async def refresh_services(request: Request):
 @router.get("/library/items", response_class=HTMLResponse)
 async def library_items(
     request: Request,
-    media_type: str = Query(default="tv"),
+    media_type: str = Query(default="movie"),
     page: int = Query(default=1, ge=1),
+    q: str = Query(default=""),
 ):
-    """Get paginated library items."""
+    """Get paginated (and optionally filtered) library items."""
     items = []
     has_more = False
-    page_size = 50
+    page_size = 36
+    total_count = 0
+    filter_q = q.strip().lower()
 
     try:
         client = get_client_for_media_type(media_type)
@@ -1714,6 +1786,8 @@ async def library_items(
                     if not poster_url and item_id:
                         poster_url = f"/web/library/poster/sonarr/{item_id}"
                     stats = item.get("statistics", {})
+                    ep_files = int(stats.get("episodeFileCount") or 0)
+                    ep_total = int(stats.get("episodeCount") or stats.get("totalEpisodeCount") or 0)
                     items.append({
                         "id": item_id,
                         "title": item.get("title", "Unknown"),
@@ -1721,7 +1795,10 @@ async def library_items(
                         "monitored": item.get("monitored", False),
                         "status": item.get("status", ""),
                         "season_count": item.get("seasonCount") or stats.get("seasonCount"),
-                        "episode_count": stats.get("episodeFileCount") or item.get("episodeCount"),
+                        "episode_count": ep_files or item.get("episodeCount"),
+                        "episode_file_count": ep_files,
+                        "total_episode_count": ep_total,
+                        "has_file": ep_files > 0,
                         "year": item.get("year"),
                         "poster_url": poster_url,
                         "size": _format_size(stats.get("sizeOnDisk", 0)),
@@ -1756,10 +1833,14 @@ async def library_items(
         finally:
             await client.close()
 
+        if filter_q:
+            items = [i for i in items if filter_q in i["title"].lower()]
+
         items.sort(key=lambda x: x["title"].lower())
+        total_count = len(items)
         start = (page - 1) * page_size
         end = start + page_size
-        has_more = end < len(items)
+        has_more = end < total_count
         items = items[start:end]
 
     except ValueError as e:
@@ -1775,6 +1856,8 @@ async def library_items(
             "media_type": media_type,
             "page": page,
             "has_more": has_more,
+            "query": q,
+            "total_count": total_count,
             **_base_ctx(request),
         },
     )
@@ -4747,6 +4830,443 @@ async def tags_delete(
             "message": "Tag deleted",
         },
         headers={"HX-Trigger": f"tags-updated-{service}"},
+    )
+
+
+# ===== Senior-Friendly Find, Browse, Details & Instant Request Routes =====
+
+
+def _annotate_card_statuses(
+    items: list[dict], lib: dict, requested_titles: set[str]
+) -> list[dict]:
+    """Attach in_library, ready_to_watch, and already_requested flags to card items."""
+    for item in items:
+        mtype = item.get("media_type", "movie")
+        tid = item.get("tmdb_id") or item.get("id")
+        norm = (item.get("title") or "").strip().lower()
+        if mtype == "tv":
+            in_lib = (tid in lib["tv_tmdb_ids"] if tid else False) or norm in lib["tv_titles"]
+            ready = (
+                (tid in lib["tv_ready_tmdb_ids"] if tid else False)
+                or norm in lib["tv_ready_titles"]
+            )
+        else:
+            in_lib = (
+                (tid in lib["movie_tmdb_ids"] if tid else False) or norm in lib["movie_titles"]
+            )
+            ready = (
+                (tid in lib["movie_ready_tmdb_ids"] if tid else False)
+                or norm in lib["movie_ready_titles"]
+            )
+        item["in_library"] = in_lib
+        item["ready_to_watch"] = ready
+        item["already_requested"] = (not ready) and (norm in requested_titles or in_lib)
+    return items
+
+
+@router.post("/request-media", response_class=HTMLResponse)
+async def request_media_instant(
+    request: Request,
+    title: str = Form(...),
+    media_type: str = Form(default="movie"),
+    tmdb_id: str = Form(default=""),
+    tvdb_id: str = Form(default=""),
+    poster_url: str = Form(default=""),
+    year: str = Form(default=""),
+):
+    """Instant auto-download request for ANY signed-in user (no approval wait)."""
+    ctx = _base_ctx(request)
+    current_user = ctx.get("current_user")
+
+    parsed_tmdb = int(tmdb_id) if tmdb_id and tmdb_id.isdigit() else None
+    parsed_tvdb = int(tvdb_id) if tvdb_id and tvdb_id.isdigit() else None
+
+    result = await auto_request_media(
+        title=title,
+        media_type=media_type,
+        user=current_user,
+        tmdb_id=parsed_tmdb,
+        tvdb_id=parsed_tvdb,
+        poster_url=poster_url,
+        year=year,
+    )
+
+    return templates.TemplateResponse(
+        request,
+        "partials/request_btn_done.html",
+        {
+            **ctx,
+            "ok": result["ok"],
+            "already_in_library": result["already_in_library"],
+            "title": result["title"],
+            "message": result["message"],
+            "media_type": media_type,
+            "tmdb_id": tmdb_id,
+            "tvdb_id": tvdb_id,
+            "poster_url": poster_url,
+            "year": year,
+        },
+        headers={"HX-Trigger": "request-updated"} if result["ok"] else {},
+    )
+
+
+@router.get("/find/search", response_class=HTMLResponse)
+async def find_search(
+    request: Request,
+    query: str = Query(default=""),
+    media_type: str = Query(default="all"),
+):
+    """Unified, forgiving Movies & TV Shows search for older adults."""
+    ctx = _base_ctx(request)
+    current_user = ctx.get("current_user")
+    clean_q = query.strip()
+
+    if not clean_q:
+        return HTMLResponse("")
+
+    want_movies = media_type in ("all", "movie")
+    want_tv = media_type in ("all", "tv")
+
+    async def _search_arr(kind: str) -> list[dict]:
+        try:
+            client = get_client_for_media_type(kind)
+            try:
+                raw = await client.search(clean_q)
+            finally:
+                await client.close()
+        except Exception:
+            return []
+
+        out: list[dict] = []
+        for item in raw[:12]:
+            poster = None
+            images = item.get("images") or item.get("remotePoster")
+            if isinstance(images, list):
+                for img in images:
+                    if img.get("coverType") == "poster":
+                        poster = img.get("remoteUrl") or img.get("url")
+                        break
+            elif isinstance(images, str):
+                poster = images
+
+            rating_val = None
+            ratings = item.get("ratings")
+            if isinstance(ratings, dict):
+                val = ratings.get("value") or (ratings.get("imdb") or {}).get("value")
+                if val:
+                    try:
+                        rating_val = round(float(val), 1)
+                    except (TypeError, ValueError):
+                        rating_val = None
+
+            out.append(
+                {
+                    "title": item.get("title") or "Unknown",
+                    "media_type": kind,
+                    "year": str(item.get("year") or ""),
+                    "overview": item.get("overview") or "",
+                    "poster": poster,
+                    "rating": rating_val,
+                    "tmdb_id": item.get("tmdbId"),
+                    "tvdb_id": item.get("tvdbId"),
+                    "network": item.get("network") or "",
+                }
+            )
+        return out
+
+    async def _search_tmdb_fallback(kind: str) -> list[dict]:
+        tmdb = _tmdb_client()
+        if not tmdb:
+            return []
+        try:
+            raw = await (tmdb.search_movies(clean_q) if kind == "movie" else tmdb.search_tv(clean_q))
+            out: list[dict] = []
+            for item in raw[:12]:
+                date_str = item.get("release_date") or item.get("first_air_date") or ""
+                vote = item.get("vote_average") or 0
+                out.append(
+                    {
+                        "title": item.get("title") or item.get("name") or "Unknown",
+                        "media_type": kind,
+                        "year": date_str[:4],
+                        "overview": item.get("overview") or "",
+                        "poster": tmdb.poster_url(item.get("poster_path"), "w342"),
+                        "rating": round(float(vote), 1) if vote else None,
+                        "tmdb_id": item.get("id"),
+                        "tvdb_id": None,
+                        "network": "",
+                    }
+                )
+            return out
+        except Exception:
+            return []
+        finally:
+            await tmdb.close()
+
+    tasks = [
+        _search_arr("movie") if want_movies else asyncio.sleep(0, result=[]),
+        _search_arr("tv") if want_tv else asyncio.sleep(0, result=[]),
+        get_library_lookup(),
+    ]
+    movie_res, tv_res, lib = await asyncio.gather(*tasks)
+
+    # Fall back to TMDB search if Sonarr/Radarr isn't configured or returned nothing
+    if want_movies and not movie_res and settings.tmdb_api_key:
+        movie_res = await _search_tmdb_fallback("movie")
+    if want_tv and not tv_res and settings.tmdb_api_key:
+        tv_res = await _search_tmdb_fallback("tv")
+
+    q_lower = clean_q.lower()
+
+    def _relevance(item: dict) -> tuple[int, int]:
+        t = item["title"].lower()
+        if t == q_lower:
+            rank = 0
+        elif t.startswith(q_lower):
+            rank = 1
+        elif q_lower in t:
+            rank = 2
+        else:
+            rank = 3
+        has_poster = 0 if item.get("poster") else 1
+        return (rank, has_poster)
+
+    combined = list(movie_res) + list(tv_res)
+    combined.sort(key=_relevance)
+    combined = combined[:18]
+
+    requested_titles = get_user_requested_titles(
+        current_user["user_id"] if current_user else None
+    )
+    _annotate_card_statuses(combined, lib, requested_titles)
+
+    sonarr_ok = bool(settings.sonarr_url and settings.sonarr_api_key)
+    radarr_ok = bool(settings.radarr_url and settings.radarr_api_key)
+
+    return templates.TemplateResponse(
+        request,
+        "partials/find_results.html",
+        {
+            **ctx,
+            "results": combined,
+            "query": clean_q,
+            "media_type": media_type,
+            "sonarr_ok": sonarr_ok,
+            "radarr_ok": radarr_ok,
+        },
+    )
+
+
+@router.get("/find/browse", response_class=HTMLResponse)
+async def find_browse(
+    request: Request,
+    category: str = Query(default="popular_movies"),
+    genre: str = Query(default=""),
+    media_type: str = Query(default="movie"),
+):
+    """Curated, senior-friendly TV & Movie browse grid (with optional genre filter)."""
+    ctx = _base_ctx(request)
+    current_user = ctx.get("current_user")
+
+    items: list[dict] = []
+    heading = "Popular Movies"
+    error = None
+
+    tmdb = _tmdb_client()
+    if not tmdb:
+        return templates.TemplateResponse(
+            request,
+            "partials/find_browse_grid.html",
+            {
+                **ctx,
+                "items": [],
+                "heading": heading,
+                "tmdb_ok": False,
+                "sonarr_ok": bool(settings.sonarr_url and settings.sonarr_api_key),
+                "radarr_ok": bool(settings.radarr_url and settings.radarr_api_key),
+                "error": None,
+            },
+        )
+
+    try:
+        effective_type = media_type if media_type in ("movie", "tv") else "movie"
+        raw_items: list[dict] = []
+
+        if genre:
+            genre_map = {g[0]: g for g in FRIENDLY_GENRES}
+            g_info = genre_map.get(genre)
+            if g_info:
+                _, g_label, movie_gid, tv_gid = g_info
+                if effective_type == "tv":
+                    heading = f"{g_label} TV Shows"
+                    raw_items = await tmdb.discover_tv(genre_id=tv_gid)
+                else:
+                    heading = f"{g_label} Movies"
+                    raw_items = await tmdb.discover_movies(genre_id=movie_gid)
+        else:
+            shelf_map = {s[0]: s for s in BROWSE_SHELVES}
+            if category in shelf_map:
+                _, heading, effective_type = shelf_map[category]
+            if category == "popular_tv":
+                raw_items = await tmdb.get_popular_tv()
+            elif category == "now_playing":
+                raw_items = await tmdb.get_now_playing()
+            elif category == "top_rated_movies":
+                raw_items = await tmdb.get_top_rated_movies()
+            elif category == "top_rated_tv":
+                raw_items = await tmdb.get_top_rated_tv()
+            elif category == "upcoming":
+                raw_items = await tmdb.get_upcoming_movies()
+            else:
+                effective_type = "movie"
+                heading = "🎬 Popular Movies"
+                raw_items = await tmdb.get_popular_movies()
+
+        for raw in raw_items[:18]:
+            date_str = raw.get("release_date") or raw.get("first_air_date") or ""
+            vote = raw.get("vote_average") or 0
+            items.append(
+                {
+                    "title": raw.get("title") or raw.get("name") or "Unknown",
+                    "media_type": effective_type,
+                    "year": date_str[:4],
+                    "overview": raw.get("overview") or "",
+                    "poster": tmdb.poster_url(raw.get("poster_path"), "w342"),
+                    "rating": round(float(vote), 1) if vote else None,
+                    "tmdb_id": raw.get("id"),
+                    "tvdb_id": None,
+                }
+            )
+    except Exception as exc:
+        logger.warning("Browse shelf error (category=%s, genre=%s): %s", category, genre, exc)
+        error = "We couldn't load suggestions right now. You can still type any movie or TV show in the search box above!"
+    finally:
+        await tmdb.close()
+
+    if items:
+        lib = await get_library_lookup()
+        requested_titles = get_user_requested_titles(
+            current_user["user_id"] if current_user else None
+        )
+        _annotate_card_statuses(items, lib, requested_titles)
+
+    return templates.TemplateResponse(
+        request,
+        "partials/find_browse_grid.html",
+        {
+            **ctx,
+            "items": items,
+            "heading": heading,
+            "tmdb_ok": True,
+            "sonarr_ok": bool(settings.sonarr_url and settings.sonarr_api_key),
+            "radarr_ok": bool(settings.radarr_url and settings.radarr_api_key),
+            "error": error,
+        },
+    )
+
+
+@router.get("/find/details", response_class=HTMLResponse)
+async def find_details_modal(
+    request: Request,
+    title: str = Query(...),
+    media_type: str = Query(default="movie"),
+    tmdb_id: str = Query(default=""),
+    tvdb_id: str = Query(default=""),
+    year: str = Query(default=""),
+    poster: str = Query(default=""),
+    overview: str = Query(default=""),
+    rating: str = Query(default=""),
+):
+    """Large-print 'More Info' modal for any movie or TV show."""
+    ctx = _base_ctx(request)
+    current_user = ctx.get("current_user")
+
+    mtype = "tv" if media_type == "tv" else "movie"
+    parsed_tmdb = int(tmdb_id) if tmdb_id and tmdb_id.isdigit() else None
+
+    info: dict = {
+        "title": title,
+        "media_type": mtype,
+        "tmdb_id": parsed_tmdb,
+        "tvdb_id": int(tvdb_id) if tvdb_id and tvdb_id.isdigit() else None,
+        "year": year,
+        "poster": poster,
+        "overview": overview,
+        "rating": rating,
+        "runtime_label": "",
+        "genres": [],
+        "cast": [],
+        "tagline": "",
+    }
+
+    if parsed_tmdb and settings.tmdb_api_key:
+        tmdb = _tmdb_client()
+        if tmdb:
+            try:
+                details = await tmdb.get_details(parsed_tmdb, mtype)
+                info["title"] = details.get("title") or details.get("name") or title
+                info["overview"] = details.get("overview") or overview
+                info["tagline"] = details.get("tagline") or ""
+                if details.get("poster_path"):
+                    info["poster"] = tmdb.poster_url(details["poster_path"], "w500")
+                date_str = details.get("release_date") or details.get("first_air_date") or ""
+                if date_str:
+                    info["year"] = date_str[:4]
+                if details.get("vote_average"):
+                    info["rating"] = f"{float(details['vote_average']):.1f}"
+                info["genres"] = [g["name"] for g in (details.get("genres") or [])[:4] if g.get("name")]
+                credits_cast = (details.get("credits") or {}).get("cast") or []
+                info["cast"] = [c["name"] for c in credits_cast[:5] if c.get("name")]
+
+                if mtype == "movie" and details.get("runtime"):
+                    mins = int(details["runtime"])
+                    hrs, rem = divmod(mins, 60)
+                    info["runtime_label"] = f"{hrs} hr {rem} min" if hrs else f"{rem} min"
+                elif mtype == "tv":
+                    seasons = details.get("number_of_seasons")
+                    if seasons:
+                        info["runtime_label"] = f"{seasons} Season{'s' if seasons != 1 else ''}"
+            except Exception as exc:
+                logger.debug("TMDB details skipped: %s", exc)
+            finally:
+                await tmdb.close()
+
+    lib = await get_library_lookup()
+    requested_titles = get_user_requested_titles(
+        current_user["user_id"] if current_user else None
+    )
+    _annotate_card_statuses([info], lib, requested_titles)
+
+    return templates.TemplateResponse(
+        request,
+        "partials/media_detail_modal.html",
+        {
+            **ctx,
+            "item": info,
+            "sonarr_ok": bool(settings.sonarr_url and settings.sonarr_api_key),
+            "radarr_ok": bool(settings.radarr_url and settings.radarr_api_key),
+        },
+    )
+
+
+@router.post("/find/describe", response_class=HTMLResponse)
+async def find_by_description(
+    request: Request,
+    description: str = Form(default=""),
+):
+    """Help older adults find a movie or TV show when they forgot the exact name."""
+    ctx = _base_ctx(request)
+    suggestions, error = await describe_to_suggestions(description)
+
+    return templates.TemplateResponse(
+        request,
+        "partials/describe_results.html",
+        {
+            **ctx,
+            "description": description.strip(),
+            "suggestions": suggestions,
+            "error": error,
+        },
     )
 
 

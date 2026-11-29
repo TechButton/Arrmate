@@ -1,0 +1,244 @@
+{% set in_progress_reqs = requests | selectattr('stage', 'in', [1, 2]) | list %}
+{% set ready_reqs = requests | selectattr('stage', 'equalto', 3) | list %}
+{% set all_reqs = requests %}
+
+<!-- Clear Filter Tabs with Counts -->
+<div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+    <div class="flex flex-wrap gap-2" role="tablist" aria-label="Filter requests">
+        <button type="button"
+                @click="tab = 'all'"
+                :class="tab === 'all' ? 'tab-pill-active' : ''"
+                class="tab-pill">
+            All ({{ all_reqs | length }})
+        </button>
+        <button type="button"
+                @click="tab = 'progress'"
+                :class="tab === 'progress' ? 'tab-pill-active' : ''"
+                class="tab-pill">
+            ⏳ Getting Now ({{ in_progress_reqs | length }})
+        </button>
+        <button type="button"
+                @click="tab = 'ready'"
+                :class="tab === 'ready' ? 'tab-pill-active' : ''"
+                class="tab-pill">
+            ✓ Ready to Watch ({{ ready_reqs | length }})
+        </button>
+    </div>
+
+    <span class="text-sm font-bold" style="color: var(--text-muted);">
+        🔄 Updates automatically
+    </span>
+</div>
+
+{% macro render_request_list(list_items, empty_title, empty_desc) %}
+    {% if list_items %}
+    <div class="space-y-4">
+        {% for req in list_items %}
+        <article class="surface-card p-5">
+            <div class="flex flex-col sm:flex-row gap-4">
+
+                <!-- Poster or Clear Type Icon -->
+                <div class="w-20 h-28 rounded-xl overflow-hidden flex-shrink-0 flex items-center justify-center border-2 mx-auto sm:mx-0"
+                     style="background-color: var(--bg-subtle); border-color: var(--border-subtle);">
+                    {% if req.poster_url %}
+                    <img src="{{ req.poster_url }}" alt="{{ req.title }} poster" class="w-full h-full object-cover">
+                    {% else %}
+                    <span class="text-4xl" aria-hidden="true">
+                        {% if req.request_type == 'issue' %}💬
+                        {% elif req.media_type == 'tv' %}📺
+                        {% else %}🎬{% endif %}
+                    </span>
+                    {% endif %}
+                </div>
+
+                <!-- Main Info + 3-Step Live Progress -->
+                <div class="flex-1 min-w-0 space-y-3">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2 mb-1">
+                                {% if req.request_type == 'issue' %}
+                                <span class="px-2.5 py-0.5 rounded-lg text-xs badge-progress">💬 Help Note</span>
+                                {% elif req.media_type == 'tv' %}
+                                <span class="px-2.5 py-0.5 rounded-lg text-xs pill-tv">📺 TV Show</span>
+                                {% else %}
+                                <span class="px-2.5 py-0.5 rounded-lg text-xs pill-movie">🎬 Movie</span>
+                                {% endif %}
+
+                                {% if req.year %}
+                                <span class="text-sm font-bold" style="color: var(--text-muted);">{{ req.year }}</span>
+                                {% endif %}
+
+                                <span class="text-sm" style="color: var(--text-muted);">
+                                    Requested {{ req.friendly_date }}
+                                    {% if scope == 'all' and req.requester_name %}
+                                    by <strong>{{ req.requester_name }}</strong>
+                                    {% endif %}
+                                </span>
+                            </div>
+
+                            <h3 class="text-xl sm:text-2xl font-bold leading-snug" style="color: var(--text-primary);">
+                                {{ req.title }}
+                            </h3>
+                        </div>
+
+                        <!-- Prominent Status Pill -->
+                        <span class="px-3.5 py-1.5 rounded-xl text-sm font-bold flex-shrink-0
+                            {% if req.stage == 3 %}badge-ready
+                            {% elif req.stage == 0 %}badge-danger
+                            {% else %}badge-progress{% endif %}">
+                            {% if req.stage == 3 %}✓ {% elif req.stage == 2 %}⬇️ {% elif req.stage == 1 %}🔍 {% else %}⚠️ {% endif %}
+                            {{ req.stage_label }}
+                        </span>
+                    </div>
+
+                    <!-- 3-Step Visual Progress Tracker (for Movie / TV requests) -->
+                    {% if req.request_type == 'media' and req.stage in (1, 2, 3) %}
+                    <div class="p-3.5 rounded-xl border-2 space-y-2.5"
+                         style="background-color: var(--bg-subtle); border-color: var(--border-subtle);">
+                        <div class="grid grid-cols-3 gap-2 items-center text-center sm:text-left">
+                            <!-- Step 1 -->
+                            <div class="flex flex-col sm:flex-row items-center gap-2">
+                                <span class="step-dot {% if req.stage > 1 %}step-dot-done{% elif req.stage == 1 %}step-dot-active{% endif %}">
+                                    {% if req.stage > 1 %}✓{% else %}1{% endif %}
+                                </span>
+                                <span class="text-sm font-bold leading-tight"
+                                      style="color: {% if req.stage >= 1 %}var(--text-primary){% else %}var(--text-muted){% endif %};">
+                                    Finding It
+                                </span>
+                            </div>
+
+                            <!-- Step 2 -->
+                            <div class="flex flex-col sm:flex-row items-center gap-2">
+                                <span class="step-dot {% if req.stage > 2 %}step-dot-done{% elif req.stage == 2 %}step-dot-active{% endif %}">
+                                    {% if req.stage > 2 %}✓{% else %}2{% endif %}
+                                </span>
+                                <span class="text-sm font-bold leading-tight"
+                                      style="color: {% if req.stage >= 2 %}var(--text-primary){% else %}var(--text-muted){% endif %};">
+                                    Downloading{% if req.progress_pct %} ({{ req.progress_pct }}%){% endif %}
+                                </span>
+                            </div>
+
+                            <!-- Step 3 -->
+                            <div class="flex flex-col sm:flex-row items-center gap-2">
+                                <span class="step-dot {% if req.stage == 3 %}step-dot-done{% endif %}">
+                                    {% if req.stage == 3 %}✓{% else %}3{% endif %}
+                                </span>
+                                <span class="text-sm font-bold leading-tight"
+                                      style="color: {% if req.stage == 3 %}var(--success-text){% else %}var(--text-muted){% endif %};">
+                                    Ready to Watch
+                                </span>
+                            </div>
+                        </div>
+
+                        {% if req.stage == 2 and req.progress_pct is not none %}
+                        <div class="w-full h-3 rounded-full overflow-hidden border"
+                             style="background-color: var(--bg-surface); border-color: var(--border-strong);">
+                            <div class="h-full rounded-full transition-all duration-500"
+                                 style="width: {{ req.progress_pct if req.progress_pct > 5 else 8 }}%; background-color: var(--warning-solid);">
+                            </div>
+                        </div>
+                        {% endif %}
+
+                        <p class="text-sm font-bold"
+                           style="color: {% if req.stage == 3 %}var(--success-text){% else %}var(--text-secondary){% endif %};">
+                            {{ req.stage_hint }}
+                            {% if req.episode_info %}
+                            <span class="ml-1">({{ req.episode_info }})</span>
+                            {% endif %}
+                        </p>
+                    </div>
+                    {% else %}
+                    <!-- Help / Problem Report or Rejected Status -->
+                    <p class="text-base" style="color: var(--text-secondary);">{{ req.stage_hint }}</p>
+                    {% endif %}
+
+                    {% if req.details %}
+                    <p class="text-base p-3 rounded-xl border"
+                       style="background-color: var(--bg-subtle); border-color: var(--border-subtle); color: var(--text-primary);">
+                        "{{ req.details }}"
+                    </p>
+                    {% endif %}
+
+                    {% if req.resolver_notes %}
+                    <div class="p-3 rounded-xl border-2 text-base"
+                         style="background-color: var(--accent-soft); border-color: var(--accent-soft-border); color: var(--accent-soft-text);">
+                        <strong>Note from family{% if req.resolver_name %} ({{ req.resolver_name }}){% endif %}:</strong>
+                        {{ req.resolver_notes }}
+                    </div>
+                    {% endif %}
+
+                    <!-- Admin / Power User Controls -->
+                    {% if current_user and current_user.role in ('admin', 'power_user') and req.status == 'pending' %}
+                    <div class="pt-2 border-t flex flex-wrap items-center gap-2"
+                         style="border-color: var(--border-subtle);"
+                         x-data="{ showReply: false }">
+                        <form hx-post="/web/requests/{{ req.id }}/resolve"
+                              hx-target="#toast-container"
+                              hx-swap="beforeend">
+                            <input type="hidden" name="status" value="completed">
+                            <input type="hidden" name="notes" value="">
+                            <button type="submit"
+                                    class="px-4 py-2 rounded-xl text-sm font-bold text-white cursor-pointer"
+                                    style="background-color: var(--success-solid); min-height: 42px;">
+                                ✓ Mark Ready / Done
+                            </button>
+                        </form>
+                        <button type="button"
+                                @click="showReply = !showReply"
+                                class="px-4 py-2 rounded-xl text-sm font-bold border-2 cursor-pointer"
+                                style="border-color: var(--border-strong); color: var(--text-primary); background-color: var(--bg-surface); min-height: 42px;">
+                            💬 Reply / Close
+                        </button>
+
+                        <div x-show="showReply" x-cloak class="w-full mt-2 p-3 rounded-xl border-2"
+                             style="background-color: var(--bg-subtle); border-color: var(--border-strong);">
+                            <form hx-post="/web/requests/{{ req.id }}/resolve"
+                                  hx-target="#toast-container"
+                                  hx-swap="beforeend"
+                                  class="space-y-2.5">
+                                <textarea name="notes" rows="2" placeholder="Write a friendly note (optional)..."
+                                          class="senior-input text-sm"></textarea>
+                                <div class="flex flex-wrap gap-2">
+                                    <button type="submit" name="status" value="completed"
+                                            class="px-4 py-2 rounded-xl text-sm font-bold text-white cursor-pointer"
+                                            style="background-color: var(--success-solid);">
+                                        Send &amp; Mark Done
+                                    </button>
+                                    <button type="submit" name="status" value="rejected"
+                                            class="px-4 py-2 rounded-xl text-sm font-bold text-white cursor-pointer"
+                                            style="background-color: var(--danger-solid);">
+                                        Send &amp; Close as Unable
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="surface-card text-center py-12 px-6">
+        <p class="text-5xl mb-3" aria-hidden="true">📺</p>
+        <h2 class="text-2xl font-bold mb-2" style="color: var(--text-primary);">{{ empty_title }}</h2>
+        <p class="text-base mb-5 max-w-lg mx-auto" style="color: var(--text-secondary);">{{ empty_desc }}</p>
+        <a href="/web/" class="btn-primary">
+            🔍 Find a Movie or TV Show
+        </a>
+    </div>
+    {% endif %}
+{% endmacro %}
+
+<div x-show="tab === 'all'">
+    {{ render_request_list(all_reqs, "You haven't requested anything yet", "Go to Find Movies & TV, pick something you'd like to watch, and tap the blue Request button.") }}
+</div>
+
+<div x-show="tab === 'progress'" x-cloak>
+    {{ render_request_list(in_progress_reqs, "Nothing downloading right now", "Everything you asked for is already ready — or tap below to request something new!") }}
+</div>
+
+<div x-show="tab === 'ready'" x-cloak>
+    {{ render_request_list(ready_reqs, "No completed requests yet", "Once a movie or TV show finishes downloading, it will appear right here as Ready to Watch!") }}
+</div>

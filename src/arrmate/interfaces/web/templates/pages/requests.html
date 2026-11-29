@@ -1,180 +1,115 @@
 {% extends "base.html" %}
 
-{% block title %}Requests - Arrmate{% endblock %}
+{% block title %}My Requests — {{ settings.app_name }}{% endblock %}
 
 {% block content %}
-<div class="max-w-3xl mx-auto" x-data="{ tab: 'pending', showForm: false }">
-    <div class="mb-6 flex justify-between items-center">
+<div class="max-w-4xl mx-auto space-y-6"
+     x-data="{
+         tab: 'all',
+         showHelpForm: {{ 'true' if open_help_form else 'false' }}
+     }">
+
+    <!-- Page Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-            <h1 class="text-3xl font-bold text-white mb-1">Media Requests</h1>
-            <p class="text-gray-400">
-                {% if current_user and current_user.role in ('admin', 'power_user') %}
-                All submitted requests
-                {% else %}
-                Request new media or report issues
-                {% endif %}
+            <h1 class="text-3xl sm:text-4xl font-bold" style="color: var(--text-primary);">
+                {% if scope == 'all' %}Everyone's Requests{% else %}My Requests{% endif %}
+            </h1>
+            <p class="text-lg mt-1" style="color: var(--text-secondary);">
+                See what we're getting for you and when it's ready to watch on your TV.
             </p>
         </div>
-        <button @click="showForm = !showForm"
-                class="btn-primary flex items-center gap-2">
-            <span x-text="showForm ? '✕ Cancel' : '+ New Request'"></span>
-        </button>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+            <button type="button"
+                    @click="showHelpForm = !showHelpForm"
+                    class="btn-secondary">
+                <span x-text="showHelpForm ? '✕ Close Help Form' : '💬 Need Help?'"></span>
+            </button>
+            <a href="/web/" class="btn-primary">
+                + Request Something New
+            </a>
+        </div>
     </div>
 
-    <!-- New Request Form -->
-    <div x-show="showForm" x-cloak
-         x-transition:enter="transition ease-out duration-200"
-         x-transition:enter-start="opacity-0 -translate-y-2"
-         x-transition:enter-end="opacity-100 translate-y-0"
-         class="card mb-6">
-        <h2 class="text-lg font-bold text-white mb-4">Submit Request</h2>
+    <!-- Admin / Power User Scope Switcher -->
+    {% if current_user and current_user.role in ('admin', 'power_user') %}
+    <div class="flex flex-wrap items-center gap-2">
+        <a href="/web/requests?scope=mine"
+           class="tab-pill {% if scope != 'all' %}tab-pill-active{% endif %}">
+            👤 My Requests
+        </a>
+        <a href="/web/requests?scope=all"
+           class="tab-pill {% if scope == 'all' %}tab-pill-active{% endif %}">
+            👥 Everyone's Requests (Admin)
+        </a>
+    </div>
+    {% endif %}
+
+    <!-- Simple "Need Help / Report a Problem" Form -->
+    <div x-show="showHelpForm" x-cloak x-transition class="surface-card p-5 sm:p-6">
+        <h2 class="text-2xl font-bold mb-1" style="color: var(--text-primary);">
+            💬 Ask for Help or Report a Problem
+        </h2>
+        <p class="text-base mb-5" style="color: var(--text-secondary);">
+            Can't find a show, missing subtitles, or something won't play? Send a quick note to your family admin.
+        </p>
+
         <form hx-post="/web/requests/new"
               hx-target="#toast-container"
               hx-swap="beforeend"
-              hx-on::after-request="showForm = false; setTimeout(() => htmx.ajax('GET', '/web/requests', {target: '#request-content', swap: 'innerHTML'}), 1500)"
-              class="space-y-3">
-            <div class="grid sm:grid-cols-2 gap-3">
+              hx-on::after-request="if(event.detail.successful){ this.reset(); showHelpForm = false; htmx.ajax('GET', '/web/requests/list?scope={{ scope }}', {target: '#requests-list-container', swap: 'innerHTML'}); }"
+              class="space-y-4">
+            <input type="hidden" name="request_type" value="issue">
+
+            <div class="grid sm:grid-cols-2 gap-4">
                 <div>
-                    <label class="block text-sm font-medium text-gray-300 mb-1">Type</label>
-                    <select name="request_type"
-                            class="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white text-sm">
-                        <option value="media">Request Media</option>
-                        <option value="issue">Report Issue</option>
-                    </select>
+                    <label for="help-title" class="block text-base font-bold mb-1.5" style="color: var(--text-primary);">
+                        What movie or TV show is this about?
+                    </label>
+                    <input type="text" id="help-title" name="title" required
+                           placeholder="e.g. Yellowstone, or 'Can't find a movie'"
+                           class="senior-input">
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-gray-300 mb-1">Media Type</label>
-                    <select name="media_type"
-                            class="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white text-sm">
-                        <option value="">Any / Unknown</option>
-                        <option value="tv">TV Show</option>
-                        <option value="movie">Movie</option>
-                        <option value="music">Music</option>
-                        <option value="audiobook">Audiobook</option>
+                    <label for="help-media-type" class="block text-base font-bold mb-1.5" style="color: var(--text-primary);">
+                        Movie or TV Show?
+                    </label>
+                    <select id="help-media-type" name="media_type" class="senior-input">
+                        <option value="">Not sure / Other</option>
+                        <option value="movie">🎬 Movie</option>
+                        <option value="tv">📺 TV Show</option>
                     </select>
                 </div>
             </div>
+
             <div>
-                <label class="block text-sm font-medium text-gray-300 mb-1">Title / Description</label>
-                <input type="text" name="title" required
-                       placeholder="e.g. Breaking Bad, The Dark Knight, ..."
-                       class="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white
-                              placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary-500
-                              focus:border-transparent text-sm">
+                <label for="help-details" class="block text-base font-bold mb-1.5" style="color: var(--text-primary);">
+                    Tell us what happened <span class="font-normal" style="color: var(--text-muted);">(optional)</span>
+                </label>
+                <textarea id="help-details" name="details" rows="3"
+                          placeholder="For example: 'The sound isn't working', 'Needs English captions', or 'I couldn't find season 3'"
+                          class="senior-input resize-none"></textarea>
             </div>
-            <div>
-                <label class="block text-sm font-medium text-gray-300 mb-1">Additional Details <span class="text-gray-500">(optional)</span></label>
-                <textarea name="details" rows="2"
-                          placeholder="Year, season, specific episode, quality preference, issue description..."
-                          class="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white
-                                 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary-500
-                                 focus:border-transparent text-sm resize-none"></textarea>
+
+            <div class="flex flex-wrap gap-3">
+                <button type="submit" class="btn-primary">
+                    Send Help Note
+                </button>
+                <button type="button" @click="showHelpForm = false" class="btn-secondary">
+                    Cancel
+                </button>
             </div>
-            <button type="submit" class="btn-primary">Submit Request</button>
         </form>
     </div>
 
-    <!-- Requests List -->
-    <div id="request-content">
-        <!-- Tab Navigation -->
-        <div class="flex gap-1 mb-4 p-1 bg-gray-800 rounded-lg border border-gray-700">
-            {% for t, label in [('pending', 'Pending'), ('completed', 'Completed'), ('rejected', 'Rejected')] %}
-            <button data-tab="{{ t }}" @click="tab = $el.dataset.tab"
-                    :class="tab === $el.dataset.tab ? 'bg-primary-600 text-white' : 'text-gray-400 hover:text-gray-200 hover:bg-gray-700'"
-                    class="flex-1 px-4 py-2 text-sm font-medium rounded-md transition-colors">
-                {{ label }}
-            </button>
-            {% endfor %}
-        </div>
-
-        {% for status in ['pending', 'completed', 'rejected'] %}
-        <div x-show="tab === '{{ status }}'" x-cloak>
-            {% set filtered = requests | selectattr('status', 'equalto', status) | list %}
-            {% if filtered %}
-            <div class="space-y-3">
-                {% for req in filtered %}
-                <div class="p-4 bg-gray-800/60 rounded-lg border border-gray-700/50">
-                    <div class="flex justify-between items-start gap-3">
-                        <div class="flex-1 min-w-0">
-                            <div class="flex flex-wrap items-center gap-2 mb-1">
-                                <span class="text-white font-medium">{{ req.title }}</span>
-                                <span class="px-1.5 py-0.5 rounded text-xs
-                                    {% if req.request_type == 'media' %}bg-blue-900/50 text-blue-300
-                                    {% else %}bg-yellow-900/50 text-yellow-300{% endif %}">
-                                    {{ req.request_type }}
-                                </span>
-                                {% if req.media_type %}
-                                <span class="text-xs text-gray-400">{{ req.media_type }}</span>
-                                {% endif %}
-                                <span class="px-1.5 py-0.5 rounded text-xs font-medium
-                                    {% if req.status == 'pending' %}bg-yellow-900/40 text-yellow-300
-                                    {% elif req.status == 'completed' %}bg-green-900/40 text-green-300
-                                    {% else %}bg-red-900/40 text-red-300{% endif %}">
-                                    {{ req.status.capitalize() }}
-                                </span>
-                            </div>
-                            {% if req.details %}
-                            <p class="text-gray-300 text-sm mb-1">{{ req.details }}</p>
-                            {% endif %}
-                            {% if req.get('requester_name') %}
-                            <p class="text-xs text-gray-500">
-                                by {{ req.requester_name }} · {{ req.created_at[:10] if req.created_at else '' }}
-                            </p>
-                            {% else %}
-                            <p class="text-xs text-gray-500">{{ req.created_at[:10] if req.created_at else '' }}</p>
-                            {% endif %}
-                            {% if req.resolver_notes %}
-                            <p class="text-xs text-gray-400 mt-1 italic">
-                                Note: {{ req.resolver_notes }}
-                                {% if req.get('resolver_name') %} — {{ req.resolver_name }}{% endif %}
-                            </p>
-                            {% endif %}
-                        </div>
-
-                        {% if current_user and current_user.role in ('admin', 'power_user') and req.status == 'pending' %}
-                        <div class="flex-shrink-0" x-data="{ showReject: false }">
-                            <div class="flex gap-1">
-                                <form hx-post="/web/requests/{{ req.id }}/resolve"
-                                      hx-target="#toast-container"
-                                      hx-swap="beforeend"
-                                      hx-on::after-request="setTimeout(() => htmx.ajax('GET', '/web/requests', {target: '#request-content', swap: 'innerHTML'}), 1500)">
-                                    <input type="hidden" name="status" value="completed">
-                                    <input type="hidden" name="notes" value="">
-                                    <button type="submit"
-                                            class="px-2 py-1 bg-green-700 hover:bg-green-600 text-white text-xs rounded transition-colors">
-                                        Fulfill
-                                    </button>
-                                </form>
-                                <button @click="showReject = !showReject"
-                                        class="px-2 py-1 bg-red-800 hover:bg-red-700 text-white text-xs rounded transition-colors">
-                                    Reject
-                                </button>
-                            </div>
-                            <div x-show="showReject" x-cloak class="mt-2">
-                                <form hx-post="/web/requests/{{ req.id }}/resolve"
-                                      hx-target="#toast-container"
-                                      hx-swap="beforeend"
-                                      hx-on::after-request="setTimeout(() => htmx.ajax('GET', '/web/requests', {target: '#request-content', swap: 'innerHTML'}), 1500)">
-                                    <input type="hidden" name="status" value="rejected">
-                                    <textarea name="notes" placeholder="Reason (optional)" rows="2"
-                                              class="w-full px-2 py-1 bg-gray-600 border border-gray-500 rounded text-xs text-white placeholder-gray-400 mb-1 resize-none"></textarea>
-                                    <button type="submit"
-                                            class="w-full px-2 py-1 bg-red-700 hover:bg-red-600 text-white text-xs rounded transition-colors">
-                                        Confirm Reject
-                                    </button>
-                                </form>
-                            </div>
-                        </div>
-                        {% endif %}
-                    </div>
-                </div>
-                {% endfor %}
-            </div>
-            {% else %}
-            <p class="text-gray-400 text-sm text-center py-8">No {{ status }} requests.</p>
-            {% endif %}
-        </div>
-        {% endfor %}
+    <!-- Live Auto-Refreshing Requests Container (polls every 30s) -->
+    <div id="requests-list-container"
+         hx-get="/web/requests/list?scope={{ scope }}"
+         hx-trigger="every 30s, request-updated from:body"
+         hx-swap="innerHTML">
+        {% include "partials/requests_list.html" %}
     </div>
+
 </div>
 {% endblock %}

@@ -1,108 +1,99 @@
 <!DOCTYPE html>
-<html lang="en" class="h-full dark">
+<html lang="en" class="h-full" data-text-size="normal">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>{% if is_first_admin %}Create Admin Account{% else %}Create Account{% endif %} - Arrmate</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤝</text></svg>">
-    <script src="https://cdn.tailwindcss.com?v=3.4"></script>
-    <link rel="stylesheet" href="/static/css/custom.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% if is_first_admin %}Create Admin Account{% else %}Create Account{% endif %} — {{ settings.app_name }}</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📺</text></svg>">
     <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    colors: {
-                        primary: {
-                            50: '#f0f9ff', 100: '#e0f2fe', 200: '#bae6fd',
-                            300: '#7dd3fc', 400: '#38bdf8', 500: '#0ea5e9',
-                            600: '#0284c7', 700: '#0369a1', 800: '#075985',
-                            900: '#0c4a6e',
-                        }
-                    }
-                }
-            }
-        }
+        (function() {
+            try {
+                if (localStorage.getItem('arrmate-theme') === 'dark') document.documentElement.classList.add('dark');
+                var sz = localStorage.getItem('arrmate-text-size');
+                if (sz === 'normal' || sz === 'large' || sz === 'xlarge') document.documentElement.setAttribute('data-text-size', sz);
+            } catch (e) {}
+        })();
     </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com?v=3.4"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.13.5/dist/cdn.min.js"></script>
+    <link rel="stylesheet" href="/static/css/custom.css">
 </head>
-<body class="h-full bg-gray-900 text-gray-100 flex items-center justify-center px-4">
-    <div class="w-full max-w-sm">
-        <!-- Logo -->
-        <div class="text-center mb-8">
-            <span class="text-4xl">🤝</span>
-            <h1 class="text-2xl font-bold text-white mt-2">Arrmate</h1>
+<body class="min-h-full flex flex-col items-center justify-center px-4 py-8" x-data="{ showPw: false }">
+    <div class="w-full max-w-md">
+        <div class="text-center mb-6">
+            <span class="text-5xl block mb-2" aria-hidden="true">📺</span>
+            <h1 class="text-3xl font-bold" style="color: var(--text-primary);">{{ settings.app_name }}</h1>
             {% if is_first_admin %}
-            <p class="text-primary-400 text-sm mt-1 font-medium">First-time setup</p>
-            <p class="text-gray-400 text-xs mt-1">Create the admin account to get started</p>
+            <p class="text-lg font-bold mt-1" style="color: var(--accent);">First-time setup</p>
+            <p class="text-base mt-0.5" style="color: var(--text-secondary);">Create the admin account to get started</p>
             {% else %}
-            <p class="text-gray-400 text-sm mt-1">
-                Create your account
-                {% if invite_role %}
-                <span class="ml-1 px-2 py-0.5 rounded text-xs font-medium
-                    {% if invite_role == 'admin' %}bg-red-900/50 text-red-300
-                    {% elif invite_role == 'power_user' %}bg-purple-900/50 text-purple-300
-                    {% else %}bg-gray-700 text-gray-300{% endif %}">
-                    {{ invite_role.replace('_', ' ').title() }}
-                </span>
-                {% endif %}
+            <p class="text-lg mt-1" style="color: var(--text-secondary);">
+                Welcome! Create your account below
             </p>
             {% endif %}
         </div>
 
-        <!-- Register Card -->
-        <div class="bg-gray-800 rounded-xl border border-gray-700 p-6 shadow-lg">
+        <div class="surface-card p-6 sm:p-7">
             {% if error %}
-            <div class="mb-4 p-3 rounded-lg bg-red-900/30 border border-red-700/50 text-red-300 text-sm">
-                {{ error }}
+            <div role="alert" class="mb-4 p-4 rounded-xl border-2 font-bold text-base"
+                 style="background-color: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text);">
+                ⚠️ {{ error }}
             </div>
             {% endif %}
 
             {% if invite_role is none and not is_first_admin %}
-            <!-- Invalid invite -->
-            <div class="text-center py-4">
-                <p class="text-gray-300 text-sm mb-4">{{ error or "This invite link is invalid or has expired." }}</p>
-                <a href="/web/login" class="text-primary-400 hover:text-primary-300 text-sm">Back to Sign In</a>
+            <div class="text-center py-4 space-y-4">
+                <p class="text-lg" style="color: var(--text-secondary);">
+                    {{ error or "This invite link is no longer active. Please ask your family admin for a fresh link." }}
+                </p>
+                <a href="/web/login" class="btn-primary w-full">Back to Sign In</a>
             </div>
             {% else %}
             <form method="post" action="/web/register" class="space-y-4">
                 <input type="hidden" name="token" value="{{ token }}">
 
                 <div>
-                    <label for="username" class="block text-sm font-medium text-gray-300 mb-1">Username</label>
-                    <input type="text" id="username" name="username" required autofocus
-                           class="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white
-                                  placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500
-                                  focus:border-transparent">
+                    <label for="username" class="block text-base font-bold mb-1.5" style="color: var(--text-primary);">
+                        Choose a Username (e.g. your first name)
+                    </label>
+                    <input type="text" id="username" name="username" required autofocus autocomplete="username"
+                           class="senior-input">
                 </div>
 
                 <div>
-                    <label for="password" class="block text-sm font-medium text-gray-300 mb-1">Password</label>
-                    <input type="password" id="password" name="password" required minlength="4"
-                           class="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white
-                                  placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500
-                                  focus:border-transparent">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label for="password" class="block text-base font-bold" style="color: var(--text-primary);">
+                            Choose a Password
+                        </label>
+                        <button type="button" @click="showPw = !showPw"
+                                class="text-sm font-bold underline cursor-pointer" style="color: var(--accent);">
+                            <span x-text="showPw ? '🙈 Hide' : '👁️ Show'">👁️ Show</span>
+                        </button>
+                    </div>
+                    <input :type="showPw ? 'text' : 'password'" id="password" name="password" required minlength="4"
+                           autocomplete="new-password" class="senior-input">
                 </div>
 
                 <div>
-                    <label for="password_confirm" class="block text-sm font-medium text-gray-300 mb-1">Confirm Password</label>
-                    <input type="password" id="password_confirm" name="password_confirm" required minlength="4"
-                           class="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white
-                                  placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500
-                                  focus:border-transparent">
+                    <label for="password_confirm" class="block text-base font-bold mb-1.5" style="color: var(--text-primary);">
+                        Type Password One More Time
+                    </label>
+                    <input :type="showPw ? 'text' : 'password'" id="password_confirm" name="password_confirm" required minlength="4"
+                           autocomplete="new-password" class="senior-input">
                 </div>
 
-                <button type="submit"
-                        class="w-full py-2.5 px-4 bg-primary-600 hover:bg-primary-700 text-white font-medium
-                               rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500
-                               focus:ring-offset-2 focus:ring-offset-gray-800">
-                    {% if is_first_admin %}Create Admin Account{% else %}Create Account{% endif %}
+                <button type="submit" class="btn-primary w-full text-lg" style="min-height: 56px;">
+                    {% if is_first_admin %}Create Admin Account{% else %}Create My Account{% endif %}
                 </button>
             </form>
 
             {% if not is_first_admin %}
-            <div class="mt-4 text-center">
-                <a href="/web/login" class="text-sm text-gray-400 hover:text-gray-300">
-                    Already have an account? Sign in
+            <div class="mt-5 pt-4 border-t text-center" style="border-color: var(--border-subtle);">
+                <a href="/web/login" class="text-base font-bold underline" style="color: var(--accent);">
+                    Already have an account? Sign in →
                 </a>
             </div>
             {% endif %}

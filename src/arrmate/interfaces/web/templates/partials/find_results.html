@@ -1,0 +1,51 @@
+<section class="mb-8" aria-label="Search results">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3 border-b-2"
+         style="border-color: var(--border-subtle);">
+        <div>
+            <h2 class="text-2xl font-bold" style="color: var(--text-primary);">
+                Search Results for "{{ query }}"
+            </h2>
+            <p class="text-base mt-0.5" style="color: var(--text-muted);">
+                {% if results %}
+                Found {{ results | length }} match{{ 'es' if results | length != 1 else '' }} — tap the blue button to request one
+                {% else %}
+                No matches found
+                {% endif %}
+            </p>
+        </div>
+        <button type="button"
+                onclick="window.clearFindSearch && window.clearFindSearch()"
+                class="btn-secondary">
+            ← Back to Popular Picks
+        </button>
+    </div>
+
+    {% if results %}
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        {% for item in results %}
+            {% include "components/senior_media_card.html" %}
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="surface-card text-center py-10 px-6 max-w-2xl mx-auto">
+        <p class="text-5xl mb-3" aria-hidden="true">🔍</p>
+        <h3 class="text-2xl font-bold mb-2" style="color: var(--text-primary);">
+            We couldn't find "{{ query }}"
+        </h3>
+        <p class="text-base mb-5" style="color: var(--text-secondary);">
+            Double-check the spelling, try fewer words, or tap
+            <strong>"Don't remember the exact name?"</strong> above to describe it in your own words.
+        </p>
+        <div class="flex flex-wrap items-center justify-center gap-3">
+            <button type="button"
+                    onclick="window.clearFindSearch && window.clearFindSearch()"
+                    class="btn-secondary">
+                Clear Search
+            </button>
+            <a href="/web/requests?help_form=true" class="btn-primary">
+                💬 Ask Family for Help
+            </a>
+        </div>
+    </div>
+    {% endif %}
+</section>

@@ -142,6 +142,9 @@ def init_db() -> None:
             "ALTER TABLE media_requests ADD COLUMN notified_queued INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE media_requests ADD COLUMN notified_imported INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE media_requests ADD COLUMN poster_url TEXT",
+            "ALTER TABLE media_requests ADD COLUMN year TEXT",
+            "ALTER TABLE media_requests ADD COLUMN tmdb_id INTEGER",
         ]:
             try:
                 conn.execute(_migration_sql)
@@ -676,17 +679,77 @@ def create_request(
     title: str,
     details: str = "",
     media_type: str = "",
+    poster_url: str = "",
+    year: str = "",
+    tmdb_id: int | None = None,
 ) -> dict:
     req_id = _new_id()
     with _get_conn() as conn:
         conn.execute(
             """INSERT INTO media_requests
-               (id, request_type, requested_by, title, details, media_type, status, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)""",
-            (req_id, request_type, user_id, title, details, media_type, _now()),
+               (id, request_type, requested_by, title, details, media_type,
+                poster_url, year, tmdb_id, status, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)""",
+            (
+                req_id,
+                request_type,
+                user_id,
+                title,
+                details,
+                media_type,
+                poster_url or None,
+                year or None,
+                tmdb_id,
+                _now(),
+            ),
         )
         conn.commit()
     return get_request(req_id)
+
+
+def find_active_request(
+    user_id: str,
+    title: str,
+    media_type: str = "",
+) -> dict | None:
+    """Return an existing non-rejected request by this user for the same title."""
+    _ensure_db()
+    with _get_conn() as conn:
+        if media_type:
+            row = conn.execute(
+                """SELECT * FROM media_requests
+                   WHERE requested_by = ?
+                     AND LOWER(TRIM(title)) = LOWER(TRIM(?))
+                     AND (media_type = ? OR media_type IS NULL OR media_type = '')
+                     AND status != 'rejected'
+                   ORDER BY created_at DESC LIMIT 1""",
+                (user_id, title, media_type),
+            ).fetchone()
+        else:
+            row = conn.execute(
+                """SELECT * FROM media_requests
+                   WHERE requested_by = ?
+                     AND LOWER(TRIM(title)) = LOWER(TRIM(?))
+                     AND status != 'rejected'
+                   ORDER BY created_at DESC LIMIT 1""",
+                (user_id, title),
+            ).fetchone()
+        return dict(row) if row else None
+
+
+def count_active_requests(user_id: str) -> int:
+    """Count pending/in-progress requests for a user."""
+    try:
+        _ensure_db()
+        with _get_conn() as conn:
+            row = conn.execute(
+                """SELECT COUNT(*) FROM media_requests
+                   WHERE requested_by = ? AND status = 'pending'""",
+                (user_id,),
+            ).fetchone()
+            return int(row[0]) if row else 0
+    except Exception:
+        return 0
 
 
 def get_request(req_id: str) -> dict | None:
