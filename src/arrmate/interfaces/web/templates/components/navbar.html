@@ -3,7 +3,7 @@
 {% set is_manager = (not cur_user) or (cur_role in ('admin', 'power_user')) %}
 {% set cur_path = request.url.path if request is defined else '' %}
 
-<header class="sticky top-0 z-40 w-full border-b-2 shadow-sm"
+<header class="relative sm:sticky sm:top-0 z-40 w-full border-b-2 shadow-sm"
         style="background-color: var(--bg-header); border-color: var(--border-subtle);"
         x-data="{
             theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
@@ -13,98 +13,53 @@
                 window.addEventListener('arrmate-size-changed', e => this.textSize = e.detail);
             }
         }">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8">
 
-        <!-- Row 1: Brand + Always-Visible Comfort Controls (Text Size, Theme, Notifications, Account) -->
-        <div class="flex flex-wrap items-center justify-between gap-2 py-2.5 border-b"
+        <!-- Row 1: Brand + Comfort Controls + Account (cleanly laid out for both phone & desktop) -->
+        <div class="relative flex flex-wrap items-center justify-between gap-2 py-2 border-b"
              style="border-color: var(--border-subtle);">
 
             <!-- Brand -->
-            <a href="/web/" class="flex items-center gap-2.5 text-decoration-none py-1 pr-2 rounded-lg"
+            <a href="/web/" class="flex items-center gap-2 text-decoration-none py-1 rounded-lg flex-shrink-0"
                style="color: var(--text-primary);">
-                <span class="text-3xl leading-none" aria-hidden="true">📺</span>
+                <span class="text-2xl sm:text-3xl leading-none" aria-hidden="true">📺</span>
                 <span class="text-xl sm:text-2xl font-bold tracking-tight">{{ settings.app_name }}</span>
             </a>
 
-            <!-- Right Comfort & Account Controls -->
-            <div class="flex flex-wrap items-center gap-2">
-
-                <!-- Text Size Control (Always Visible!) -->
-                <div class="inline-flex items-center rounded-xl p-1 border-2"
-                     style="background-color: var(--bg-subtle); border-color: var(--border-subtle);"
-                     role="group" aria-label="Text size">
-                    <span class="hidden sm:inline text-xs font-bold px-2" style="color: var(--text-muted);">Text:</span>
-                    <button type="button"
-                            @click="window.arrmateUI.setTextSize('normal')"
-                            :aria-pressed="textSize === 'normal'"
-                            title="Normal text size"
-                            :class="textSize === 'normal' ? 'tab-pill-active' : ''"
-                            class="px-2.5 py-1 rounded-lg text-sm font-bold transition-colors cursor-pointer"
-                            style="min-height: 36px; min-width: 36px;">
-                        A
-                    </button>
-                    <button type="button"
-                            @click="window.arrmateUI.setTextSize('large')"
-                            :aria-pressed="textSize === 'large'"
-                            title="Large text size"
-                            :class="textSize === 'large' ? 'tab-pill-active' : ''"
-                            class="px-2.5 py-1 rounded-lg text-base font-bold transition-colors cursor-pointer"
-                            style="min-height: 36px; min-width: 40px;">
-                        A+
-                    </button>
-                    <button type="button"
-                            @click="window.arrmateUI.setTextSize('xlarge')"
-                            :aria-pressed="textSize === 'xlarge'"
-                            title="Extra large text size"
-                            :class="textSize === 'xlarge' ? 'tab-pill-active' : ''"
-                            class="px-2.5 py-1 rounded-lg text-lg font-bold transition-colors cursor-pointer"
-                            style="min-height: 36px; min-width: 44px;">
-                        A++
-                    </button>
-                </div>
-
-                <!-- Light / Dark Theme Toggle -->
-                <button type="button"
-                        @click="window.arrmateUI.toggleTheme()"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 font-bold text-sm transition-colors cursor-pointer"
-                        style="background-color: var(--bg-surface); border-color: var(--border-strong); color: var(--text-primary); min-height: 44px;"
-                        :aria-label="theme === 'dark' ? 'Switch to light screen' : 'Switch to dark screen'">
-                    <span x-show="theme !== 'dark'" aria-hidden="true">🌙</span>
-                    <span x-show="theme === 'dark'" x-cloak aria-hidden="true">☀️</span>
-                    <span x-text="theme === 'dark' ? 'Light' : 'Dark'">Dark</span>
-                </button>
-
+            <!-- Right Group on Phone Row 1: Bell + Account (always right-aligned!) -->
+            <div class="flex items-center gap-1.5 sm:order-3">
                 {% if cur_user %}
                 <!-- Notifications Bell -->
-                <div class="relative" x-data="{ open: false }">
+                <div class="sm:relative" x-data="{ open: false }">
                     <button type="button"
                             @click="open = !open; if(open) htmx.ajax('GET', '/web/notifications', {target: '#notification-dropdown', swap: 'innerHTML'})"
                             @click.outside="open = false"
                             aria-label="Updates and notifications"
-                            class="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 font-bold text-sm transition-colors cursor-pointer"
+                            class="relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border-2 font-bold text-sm transition-colors cursor-pointer"
                             style="background-color: var(--bg-surface); border-color: var(--border-strong); color: var(--text-primary); min-height: 44px;">
                         <span aria-hidden="true">🔔</span>
-                        <span class="hidden sm:inline">Updates</span>
+                        <span class="hidden md:inline">Updates</span>
                         <span id="notif-bell-badge"
                               hx-get="/web/notifications/count"
                               hx-trigger="load, every 30s"
                               hx-swap="innerHTML">
                             {% if unread_count > 0 %}
-                            <span class="ml-0.5 px-2 py-0.5 bg-red-600 text-white text-xs rounded-full font-bold">
+                            <span class="ml-0.5 px-1.5 py-0.5 bg-red-600 text-white text-xs rounded-full font-bold">
                                 {{ unread_count if unread_count < 10 else '9+' }}
                             </span>
                             {% endif %}
                         </span>
                     </button>
 
+                    <!-- Viewport-safe on mobile (full row width), anchored right on desktop -->
                     <div x-show="open" x-cloak
                          x-transition
-                         class="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border-2 shadow-xl z-50 overflow-hidden"
+                         class="absolute inset-x-0 top-full mt-1.5 sm:inset-x-auto sm:right-0 sm:w-96 rounded-2xl border-2 shadow-xl z-50 overflow-hidden"
                          style="background-color: var(--bg-surface); border-color: var(--border-strong);">
                         <div class="px-4 py-3 border-b-2 flex items-center justify-between"
                              style="border-color: var(--border-subtle);">
                             <span class="font-bold text-base" style="color: var(--text-primary);">Your Updates</span>
-                            <button type="button" @click="open = false" class="text-sm font-bold px-2 py-1 rounded"
+                            <button type="button" @click="open = false" class="text-sm font-bold px-2 py-1 rounded cursor-pointer"
                                     style="color: var(--text-muted);">Close ✕</button>
                         </div>
                         <div id="notification-dropdown" class="max-h-96 overflow-y-auto">
@@ -116,23 +71,29 @@
                 </div>
 
                 <!-- User Account Menu -->
-                <div class="relative" x-data="{ open: false }">
+                <div class="sm:relative" x-data="{ open: false }">
                     <button type="button"
                             @click="open = !open"
                             @click.outside="open = false"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 font-bold text-sm transition-colors cursor-pointer"
+                            class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border-2 font-bold text-sm transition-colors cursor-pointer"
                             style="background-color: var(--bg-subtle); border-color: var(--border-strong); color: var(--text-primary); min-height: 44px;">
                         <span aria-hidden="true">👤</span>
-                        <span class="max-w-[110px] truncate">{{ cur_user.username }}</span>
+                        <span class="max-w-[90px] sm:max-w-[120px] truncate">{{ cur_user.username }}</span>
                         <span aria-hidden="true" class="text-xs">▾</span>
                     </button>
 
+                    <!-- Viewport-safe on mobile (full row width), anchored right on desktop -->
                     <div x-show="open" x-cloak x-transition
-                         class="absolute right-0 mt-2 w-56 rounded-2xl border-2 shadow-xl z-50 overflow-hidden py-1.5"
+                         class="absolute inset-x-0 top-full mt-1.5 sm:inset-x-auto sm:right-0 sm:w-60 rounded-2xl border-2 shadow-xl z-50 overflow-hidden py-1.5"
                          style="background-color: var(--bg-surface); border-color: var(--border-strong);">
-                        <div class="px-4 py-2 border-b text-xs font-bold"
-                             style="border-color: var(--border-subtle); color: var(--text-muted);">
-                            Signed in as {{ cur_user.username }}
+                        <div class="px-4 py-2.5 border-b flex items-center justify-between"
+                             style="border-color: var(--border-subtle);">
+                            <span class="text-xs font-bold truncate" style="color: var(--text-muted);">
+                                Signed in as {{ cur_user.username }}
+                            </span>
+                            <button type="button" @click="open = false"
+                                    class="sm:hidden text-sm font-bold px-2 py-0.5 rounded cursor-pointer"
+                                    style="color: var(--text-muted);">✕</button>
                         </div>
                         <a href="/web/requests"
                            class="block px-4 py-3 text-base font-bold hover:opacity-80"
@@ -178,11 +139,59 @@
                 </a>
                 {% endif %}
             </div>
+
+            <!-- Comfort Controls (Text Size + Light/Dark): own tidy row on phone, inline on desktop -->
+            <div class="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto sm:order-2 sm:ml-auto">
+                <!-- Text Size Control -->
+                <div class="inline-flex items-center rounded-xl p-1 border-2"
+                     style="background-color: var(--bg-subtle); border-color: var(--border-subtle);"
+                     role="group" aria-label="Text size">
+                    <span class="hidden md:inline text-xs font-bold px-2" style="color: var(--text-muted);">Text:</span>
+                    <button type="button"
+                            @click="window.arrmateUI.setTextSize('normal')"
+                            :aria-pressed="textSize === 'normal'"
+                            title="Normal text size"
+                            :class="textSize === 'normal' ? 'tab-pill-active' : ''"
+                            class="px-2.5 py-1 rounded-lg text-sm font-bold transition-colors cursor-pointer"
+                            style="min-height: 36px; min-width: 36px;">
+                        A
+                    </button>
+                    <button type="button"
+                            @click="window.arrmateUI.setTextSize('large')"
+                            :aria-pressed="textSize === 'large'"
+                            title="Large text size"
+                            :class="textSize === 'large' ? 'tab-pill-active' : ''"
+                            class="px-2.5 py-1 rounded-lg text-base font-bold transition-colors cursor-pointer"
+                            style="min-height: 36px; min-width: 40px;">
+                        A+
+                    </button>
+                    <button type="button"
+                            @click="window.arrmateUI.setTextSize('xlarge')"
+                            :aria-pressed="textSize === 'xlarge'"
+                            title="Extra large text size"
+                            :class="textSize === 'xlarge' ? 'tab-pill-active' : ''"
+                            class="px-2.5 py-1 rounded-lg text-lg font-bold transition-colors cursor-pointer"
+                            style="min-height: 36px; min-width: 44px;">
+                        A++
+                    </button>
+                </div>
+
+                <!-- Light / Dark Theme Toggle -->
+                <button type="button"
+                        @click="window.arrmateUI.toggleTheme()"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 font-bold text-sm transition-colors cursor-pointer"
+                        style="background-color: var(--bg-surface); border-color: var(--border-strong); color: var(--text-primary); min-height: 44px;"
+                        :aria-label="theme === 'dark' ? 'Switch to light screen' : 'Switch to dark screen'">
+                    <span x-show="theme !== 'dark'" aria-hidden="true">🌙</span>
+                    <span x-show="theme === 'dark'" x-cloak aria-hidden="true">☀️</span>
+                    <span x-text="theme === 'dark' ? 'Light' : 'Dark'">Dark</span>
+                </button>
+            </div>
         </div>
 
-        <!-- Row 2: Simple, Always-Visible 4-Button Primary Navigation (Desktop & Mobile!) -->
-        <nav aria-label="Main navigation" class="py-2 flex flex-wrap items-center justify-between gap-2">
-            <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
+        <!-- Row 2: Simple, Always-Visible 4-Button Primary Navigation -->
+        <nav aria-label="Main navigation" class="py-2 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-2">
+            <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
                 <a href="/web/"
                    class="nav-tab {% if cur_path in ('/web/', '/web', '/web/search') %}nav-tab-active{% endif %}">
                     <span aria-hidden="true">🔍</span>
@@ -219,7 +228,7 @@
                 <button type="button"
                         @click="open = !open"
                         @click.outside="open = false"
-                        class="nav-tab w-full sm:w-auto border-2"
+                        class="nav-tab w-full sm:w-auto border-2 cursor-pointer"
                         style="border-color: var(--border-strong); background-color: var(--bg-subtle);">
                     <span aria-hidden="true">⚙️</span>
                     <span>Manage</span>
@@ -227,7 +236,7 @@
                 </button>
 
                 <div x-show="open" x-cloak x-transition
-                     class="sm:absolute sm:right-0 mt-2 w-full sm:w-64 rounded-2xl border-2 shadow-xl z-50 overflow-hidden py-1.5"
+                     class="mt-2 w-full sm:absolute sm:right-0 sm:w-64 rounded-2xl border-2 shadow-xl z-50 overflow-hidden py-1.5"
                      style="background-color: var(--bg-surface); border-color: var(--border-strong);">
                     <div class="px-4 py-1.5 text-xs font-bold uppercase tracking-wider"
                          style="color: var(--text-muted);">Power Tools</div>
