@@ -5097,7 +5097,14 @@ async def find_browse(
             g_info = genre_map.get(genre)
             if g_info:
                 _, g_label, movie_gid, tv_gid = g_info
-                if effective_type == "tv":
+                if genre == "holiday":
+                    if effective_type == "tv":
+                        heading = f"{g_label} TV Shows"
+                        raw_items = await tmdb.get_holiday_tv()
+                    else:
+                        heading = f"{g_label} Movies"
+                        raw_items = await tmdb.get_holiday_movies()
+                elif effective_type == "tv":
                     heading = f"{g_label} TV Shows"
                     raw_items = await tmdb.discover_tv(genre_id=tv_gid)
                 else:
@@ -5107,7 +5114,11 @@ async def find_browse(
             shelf_map = {s[0]: s for s in BROWSE_SHELVES}
             if category in shelf_map:
                 _, heading, effective_type = shelf_map[category]
-            if category == "popular_tv":
+            if category == "holiday_movies":
+                effective_type = "movie"
+                heading = "🎄 Christmas & Holiday Movies"
+                raw_items = await tmdb.get_holiday_movies()
+            elif category == "popular_tv":
                 raw_items = await tmdb.get_popular_tv()
             elif category == "now_playing":
                 raw_items = await tmdb.get_now_playing()

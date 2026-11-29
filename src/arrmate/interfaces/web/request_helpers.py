@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 
 # Curated, plain-English browse shelves for the Home page
 BROWSE_SHELVES: list[tuple[str, str, str]] = [
+    ("holiday_movies", "🎄 Christmas & Holiday", "movie"),
     ("popular_movies", "🎬 Popular Movies", "movie"),
     ("popular_tv", "📺 Popular TV Shows", "tv"),
     ("now_playing", "🍿 New in Theaters", "movie"),
@@ -39,6 +40,7 @@ BROWSE_SHELVES: list[tuple[str, str, str]] = [
 
 # Friendly mood/genre pills (id, label, movie_genre_id, tv_genre_id)
 FRIENDLY_GENRES: list[tuple[str, str, int, int]] = [
+    ("holiday", "🎄 Christmas & Holiday", 0, 0),
     ("comedy", "😄 Comedy", 35, 35),
     ("drama", "🎭 Drama", 18, 18),
     ("mystery", "🕵️ Mystery & Crime", 9648, 80),

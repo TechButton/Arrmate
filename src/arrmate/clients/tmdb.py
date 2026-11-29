@@ -138,6 +138,36 @@ class TMDBClient:
         data = await self._get("discover/tv", params)
         return data.get("results", [])
 
+    async def get_holiday_movies(self) -> List[Dict]:
+        """Popular Christmas and holiday movies (TMDB keyword 207317 = christmas)."""
+        data = await self._get(
+            "discover/movie",
+            {
+                "language": "en-US",
+                "with_original_language": "en",
+                "with_keywords": "207317",
+                "sort_by": "popularity.desc",
+                "include_adult": "false",
+                "vote_count.gte": 120,
+            },
+        )
+        return data.get("results", [])
+
+    async def get_holiday_tv(self) -> List[Dict]:
+        """Popular Christmas and holiday TV shows & specials."""
+        data = await self._get(
+            "discover/tv",
+            {
+                "language": "en-US",
+                "with_original_language": "en",
+                "with_keywords": "207317",
+                "sort_by": "popularity.desc",
+                "include_adult": "false",
+                "vote_count.gte": 15,
+            },
+        )
+        return data.get("results", [])
+
     async def search_movies(self, query: str) -> List[Dict]:
         """Search movies on TMDB."""
         data = await self._get(

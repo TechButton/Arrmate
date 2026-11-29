@@ -236,3 +236,76 @@ def test_help_and_library_pages_render_plain_english(client, user_factory, login
     lib_resp = client.get("/web/library?media_type=movie")
     assert lib_resp.status_code == 200
     assert "What's Ready to Watch" in lib_resp.text
+
+
+def test_holiday_category_shelf_and_genre_browse(client, user_factory, login_as, monkeypatch):
+    user_factory("gramps", "jingle-bells-1", role="user")
+    login_as("gramps", "jingle-bells-1")
+
+    monkeypatch.setattr(settings, "tmdb_api_key", "fake-tmdb-key")
+    monkeypatch.setattr(settings, "radarr_url", "http://radarr.local:7878")
+    monkeypatch.setattr(settings, "radarr_api_key", "fake-key")
+
+    mock_tmdb = MagicMock()
+    mock_tmdb.get_holiday_movies = AsyncMock(
+        return_value=[
+            {
+                "id": 771,
+                "title": "Home Alone",
+                "release_date": "1990-11-16",
+                "overview": "Eight-year-old Kevin defends his home on Christmas.",
+                "poster_path": "/homealone.jpg",
+                "vote_average": 7.5,
+            }
+        ]
+    )
+    mock_tmdb.get_holiday_tv = AsyncMock(
+        return_value=[
+            {
+                "id": 999,
+                "name": "Holiday Baking Championship",
+                "first_air_date": "2014-11-09",
+                "overview": "Festive holiday bakers compete.",
+                "poster_path": "/baking.jpg",
+                "vote_average": 7.9,
+            }
+        ]
+    )
+    mock_tmdb.poster_url = lambda path, size="w342": f"https://img{path}" if path else None
+    mock_tmdb.close = AsyncMock()
+
+    from arrmate.interfaces.web import routes
+
+    monkeypatch.setattr(routes, "_tmdb_client", lambda: mock_tmdb)
+    monkeypatch.setattr(
+        routes,
+        "get_library_lookup",
+        AsyncMock(
+            return_value={
+                "tv_tmdb_ids": set(),
+                "tv_titles": set(),
+                "tv_ready_tmdb_ids": set(),
+                "tv_ready_titles": set(),
+                "tv_episodes": {},
+                "tv_episodes_by_tmdb": {},
+                "movie_tmdb_ids": set(),
+                "movie_titles": set(),
+                "movie_ready_tmdb_ids": set(),
+                "movie_ready_titles": set(),
+            }
+        ),
+    )
+
+    home = client.get("/web/")
+    assert home.status_code == 200
+    assert "Christmas &amp; Holiday" in home.text
+
+    shelf = client.get("/web/find/browse", params={"category": "holiday_movies"})
+    assert shelf.status_code == 200
+    assert "Home Alone" in shelf.text
+    assert "Christmas &amp; Holiday Movies" in shelf.text
+
+    tv_holiday = client.get("/web/find/browse", params={"genre": "holiday", "media_type": "tv"})
+    assert tv_holiday.status_code == 200
+    assert "Holiday Baking Championship" in tv_holiday.text
+
