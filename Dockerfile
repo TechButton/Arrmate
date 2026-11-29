@@ -26,9 +26,9 @@ RUN mkdir -p /data \
     && useradd -r -g arrmate -d /app -s /sbin/nologin arrmate \
     && chown -R arrmate:arrmate /app /data
 
-# Copy entrypoint script
+# Copy entrypoint script (strip CRLF in case built from a Windows archive)
 COPY docker/entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
+RUN sed -i 's/\r$//' /entrypoint.sh && chmod +x /entrypoint.sh
 
 # Expose port
 EXPOSE 8000
